@@ -1,0 +1,68 @@
+# Started by hand (Actions > Test update > Run workflow): installs an older version on a real Windows and Mac
+# computer and checks that it updates itself to the newest version when it is closed.
+name: Test update
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'Older version to start from, for example 1.1.2'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  FROM: ${{ inputs.from }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - shell: pwsh
+        run: |
+          $newest = (gh release view --json tagName --jq .tagName).TrimStart('v')
+          gh release download "v$env:FROM" --pattern Sara-Lanka-Desktop-Setup.exe
+          Start-Process -Wait .\Sara-Lanka-Desktop-Setup.exe -ArgumentList '/S'
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Sara Lanka Desktop.exe' | Select-Object -First 1).FullName
+          function Get-Version { (Get-Item $exe).VersionInfo.ProductVersion -replace '^(\d+\.\d+\.\d+).*', '$1' }
+          "Installed: $(Get-Version), newest: $newest"
+          $env:SARA_LANKA_DATA = "$env:RUNNER_TEMP\data"
+          New-Item -ItemType Directory $env:SARA_LANKA_DATA | Out-Null
+          $app = Start-Process $exe -PassThru
+          $pending = "$env:LOCALAPPDATA\sara-lanka-desktop-updater\pending"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path "$pending\update-info.json"); $i++) { Start-Sleep 5 }
+          Start-Sleep 10
+          Get-ChildItem $pending -ErrorAction SilentlyContinue | Out-String
+          'Closing the program'
+          $app.Refresh(); $app.CloseMainWindow()
+          for ($i = 0; $i -lt 60 -and (-not (Test-Path $exe) -or (Get-Version) -ne $newest); $i++) { Start-Sleep 3 }
+          Get-Content "$env:SARA_LANKA_DATA\desktop.log" -ErrorAction SilentlyContinue
+          "Now: $(Get-Version)"
+          if ((Get-Version) -ne $newest) { throw 'The program did not update itself' }
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          newest=$(gh release view --json tagName --jq .tagName); newest=${newest#v}
+          gh release download "v$FROM" --pattern Sara-Lanka-Desktop-Mac-Apple-Silicon.zip
+          ditto -xk Sara-Lanka-Desktop-Mac-Apple-Silicon.zip /Applications
+          app="/Applications/Sara Lanka Desktop.app"
+          version() { /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist"; }
+          echo "Installed: $(version), newest: $newest"
+          export SARA_LANKA_DATA="$RUNNER_TEMP/data"; mkdir -p "$SARA_LANKA_DATA"
+          "$app/Contents/MacOS/Sara Lanka Desktop" & pid=$!
+          for i in $(seq 60); do grep -q 'is downloaded' "$SARA_LANKA_DATA/desktop.log" 2>/dev/null && break; sleep 5; done
+          echo "Closing the program"; kill -TERM $pid
+          for i in $(seq 60); do [ "$(version 2>/dev/null)" = "$newest" ] && break; sleep 3; done
+          sleep 5; cat "$SARA_LANKA_DATA"/*.log || true
+          echo "Now: $(version)"
+          [ "$(version)" = "$newest" ]
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/Sara Lanka Desktop" --smoke-test="$RUNNER_TEMP/smoke.txt" || true
+          cat "$RUNNER_TEMP/smoke.txt"; grep -q '^PASSED' "$RUNNER_TEMP/smoke.txt"
