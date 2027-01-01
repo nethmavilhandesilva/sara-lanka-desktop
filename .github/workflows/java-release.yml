@@ -155,9 +155,11 @@ jobs:
         shell: pwsh
         run: |
           gh release download $env:BEFORE --pattern Sara-Lanka-Java-Windows-64bit.msi
-          Start-Process msiexec -Wait -ArgumentList '/i', 'Sara-Lanka-Java-Windows-64bit.msi', '/qn', '/norestart'
+          $setup = Start-Process msiexec -Wait -PassThru -ArgumentList '/i', 'Sara-Lanka-Java-Windows-64bit.msi', '/qn', '/norestart'
+          "Installer: $($setup.ExitCode)"
           function Get-Exe { Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter "$env:NAME.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
-          function Get-Installed { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq $env:NAME).DisplayVersion }
+          # The version is written in the settings file of the installed program
+          function Get-Installed { Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter "$env:NAME.cfg" -ErrorAction SilentlyContinue | Select-String 'jpackage.app-version=(.+)' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() } | Select-Object -First 1 }
           "Installed: $(Get-Installed)"
           $app = Start-Process (Get-Exe).FullName -PassThru
           for ($i = 0; $i -lt 90 -and -not (Select-String -Quiet 'is downloaded' "$env:SARA_LANKA_DATA\desktop-0.log" -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
@@ -165,6 +167,7 @@ jobs:
           for ($i = 0; $i -lt 60 -and (Get-Installed) -ne $env:APP_VERSION; $i++) { Start-Sleep 2 }
           Get-Content "$env:SARA_LANKA_DATA\desktop-0.log", "$env:SARA_LANKA_DATA\update\update.log" -ErrorAction SilentlyContinue
           "Now: $(Get-Installed)"
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq $env:NAME | Select-Object DisplayName, DisplayVersion, PSPath | Format-List
           if ((Get-Installed) -ne $env:APP_VERSION -or -not (Get-Exe)) { throw 'The program did not update itself' }
       - name: Mac
         if: runner.os == 'macOS' && env.BEFORE != ''
