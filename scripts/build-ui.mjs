@@ -30,5 +30,11 @@ const replace = (pattern, text) => {
 replace(/<link href="https:\/\/fonts\.googleapis\.com\/icon[^>]*>/, '<link href="/assets/vendor/filled.css" rel="stylesheet">');
 replace(/<script defer src="https:\/\/cdn\.jsdelivr\.net[^>]*><\/script>/, '<script defer src="/assets/vendor/bootstrap.bundle.min.js"></script>');
 replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <script src="/desktop/inject.js"></script>');
+
+// The shop programs are only for billing: the website's "Graph" button (today's sales) is left out.
+// It is the only on/off button in the top bar; stop here if that changes, so it is noticed.
+const layout = fs.readFileSync(path.join(web, 'src', 'components', 'Layout', 'Layout.jsx'), 'utf8');
+if (layout.split('aria-pressed').length > 2) throw new Error('Layout.jsx has more than one aria-pressed button: check which one to hide');
+replace(/<\/head>/, '    <style>.layout-top-nav button[aria-pressed] { display: none !important; }</style>\n  </head>');
 fs.writeFileSync(page, html);
 console.log('ui/ is ready');
