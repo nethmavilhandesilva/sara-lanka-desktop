@@ -42,7 +42,8 @@ class SampleServer extends ServerClient {
             case "/settings":
                 return Json.object("value", LocalDate.now().toString());
             case "/customers":
-                return list(Json.object("id", 1, "short_name", "SUN", "name", "සුනිල්", "telephone_no", "0771234567", "credit_limit", "5000.00"));
+                return list(Json.object("id", 1, "short_name", "SUN", "name", "සුනිල්", "telephone_no", "0771234567", "credit_limit", "5000.00"),
+                    Json.object("id", 2, "short_name", "KAM", "name", "කමල් ශ්‍රී බණ්ඩාරනායක විජේසිංහ මුදියන්සේලාගේ", "credit_limit", "0.00"));
             case "/items":
                 return list(Json.object("id", 1, "no", "CA", "type", "කැරට් Carrot", "bag_real_price", "0.50"));
             case "/suppliers":

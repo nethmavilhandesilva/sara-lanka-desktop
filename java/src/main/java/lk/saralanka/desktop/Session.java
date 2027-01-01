@@ -58,6 +58,11 @@ public class Session {
         return "Admin".equals(Json.text(user, "role"));
     }
 
+    /** The name of the person who is logged in. */
+    public String getUserName() {
+        return Json.textOrEmpty(user, Json.textOrEmpty(user, "name").isEmpty() ? "user_id" : "name");
+    }
+
     public BillingApi getApi() {
         return api;
     }

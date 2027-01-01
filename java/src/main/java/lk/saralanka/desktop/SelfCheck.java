@@ -3,10 +3,12 @@ package lk.saralanka.desktop;
 import com.google.gson.JsonObject;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.image.PixelReader;
@@ -47,15 +49,22 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class SelfCheck extends Application {
 
-    private static final int WIDTH = 1366;
     private static final int HEIGHT = 768;
+    private static final int NORMAL_WIDTH = 1366;
+    private static final int SMALL_WIDTH = 1024;
+    private static final int LINES = 40;
     private static final int SCREEN_MILLIS = 900;
     private static final String CODE = "ABCD-EFGH-JKMN";
-    private static final List<String> NOT_SCREENS = List.of("Logout", "EN", "සිං");
+    private static final List<String> STRIPS = List.of("action-strip", "bill-form", "card", "top-bar", "bottom-bar", "info-row", "bill-list-head");
+    private static final List<String> TITLES = List.of("field-label", "form-label", "strong-text", "master-title", "screen-title", "bill-list-title");
+    /** Words that are the same in both languages; the last ones are sample records. */
+    private static final List<String> INTERNATIONAL = List.of("SMS", "Excel", "EN", "API Token *", "Sender ID *", "Size: 3inch", "Check");
+    private static final List<String> NOT_SCREENS = List.of("ඉවත් වන්න", "දින අවසාන ක්‍රියාවලිය");
 
     private final List<String> problems = new CopyOnWriteArrayList<>();
     private final List<String> done = new CopyOnWriteArrayList<>();
     private Path folder;
+    private int width = NORMAL_WIDTH;
     private Stage stage;
 
     @Override
@@ -75,22 +84,31 @@ public class SelfCheck extends Application {
             Session session = new Session(api);
             JsonObject login = session.request("POST", "/login", new JsonObject()).getObject();
             session.logIn(Json.text(login, "token"), Json.child(login, "user"));
-            saveLine(session);
+            saveLines(session);
             connectSecond(api);
             onScreen(() -> picture(new LoginView(session, settings, () -> { }, () -> { }), "login"));
-            onScreen(() -> picture(bill(), "bill"));
-            openScreens(session, settings);
+            onScreen(() -> {
+                show(bill()).getStylesheets().clear(); // printed without the look of the screens
+                return save("bill");
+            });
+            openScreens(session, settings, "screen");
+            width = SMALL_WIDTH;
+            openScreens(session, settings, "small");
+            Texts.setEnglish(true);
+            openScreens(session, settings, "english");
         } catch (Exception e) {
             problems.add(e.toString());
         }
         finish();
     }
 
-    /** SQLite works: the line gets a local number. */
-    private void saveLine(Session session) {
-        JsonObject line = Json.object("client_key", "check-1", "supplier_code", "NIM", "customer_code", "KAM", "item_code", "CA", "item_name", "කැරට් Carrot",
-            "weight", 12.3, "price_per_kg", 100, "total", 1230, "packs", 2);
-        session.request("POST", "/sales/bulk-store", Json.object("lines", List.of(line)));
+    /** SQLite works: a long bill gets its local numbers. */
+    private void saveLines(Session session) {
+        for (int i = 1; i <= LINES; i++) {
+            JsonObject line = Json.object("client_key", "check-" + i, "supplier_code", "NIM", "customer_code", "KAM", "item_code", "CA",
+                "item_name", i % 2 == 0 ? "කැරට් Carrot" : "නුවරඑළිය කැරට් පළමු පන්තිය", "weight", i + 0.125, "price_per_kg", 100, "total", 100 * i + 12.5, "packs", 2);
+            session.request("POST", "/sales/bulk-store", Json.object("lines", List.of(line)));
+        }
         done.add("lines in SQLite: " + session.getApi().localCount());
     }
 
@@ -112,7 +130,7 @@ public class SelfCheck extends Application {
     }
 
     /** Opens everything that the top bar, the bottom bar and the main menu offer. */
-    private void openScreens(Session session, Settings settings) throws Exception {
+    private void openScreens(Session session, Settings settings, String picture) throws Exception {
         MainView main = onScreen(() -> {
             MainView view = new MainView(session, settings, () -> { }, () -> { }, () -> { }, () -> { }, () -> { });
             show(view);
@@ -124,7 +142,7 @@ public class SelfCheck extends Application {
         onScreen(() -> {
             for (Node node : main.lookupAll(".button")) {
                 if (node instanceof Button && node.getParent().getStyleClass().stream().anyMatch(name -> name.endsWith("-bar"))
-                    && !NOT_SCREENS.contains(((Button) node).getText())) {
+                    && NOT_SCREENS.stream().map(Texts::tr).noneMatch(((Button) node).getText()::equals)) {
                     actions.add(((Button) node)::fire);
                     names.add(((Button) node).getText());
                 }
@@ -141,13 +159,52 @@ public class SelfCheck extends Application {
         });
         AtomicInteger number = new AtomicInteger();
         for (int i = 0; i < actions.size(); i++) {
-            if (!names.get(i).isEmpty() && !names.get(i).equals(Texts.tr("දින අවසාන ක්‍රියාවලිය"))) {
+            if (!names.get(i).isEmpty()) {
                 Platform.runLater(actions.get(i));
                 Thread.sleep(SCREEN_MILLIS);
-                onScreen(() -> save(String.format("screen-%02d", number.incrementAndGet())));
+                onScreen(() -> {
+                    checkLayout(picture + " " + number.incrementAndGet());
+                    return save(String.format("%s-%02d", picture, number.get()));
+                });
             }
         }
-        done.add("screens: " + number.get());
+        done.add(picture + ": " + number.get());
+    }
+
+    /** No button or field may be outside the window, and in Sinhala no button or title may be only in English. */
+    private void checkLayout(String screen) {
+        Parent root = stage.getScene().getRoot();
+        for (Node node : root.lookupAll(".button, .text-input, .combo-box, .label")) {
+            Bounds place = node.localToScene(node.getBoundsInLocal());
+            if (isVisible(node) && isCutOff(node, place)) {
+                problems.add(screen + ": outside the window: " + node);
+            }
+            boolean isOwnText = node instanceof Button || node.getStyleClass().stream().anyMatch(TITLES::contains);
+            if (isOwnText && !Texts.isEnglish() && !isSinhala(((Labeled) node).getText())) {
+                problems.add(screen + ": only in English: " + ((Labeled) node).getText());
+            }
+        }
+    }
+
+    /** Outside the window, or outside the strip or bar it stands in. */
+    private boolean isCutOff(Node node, Bounds place) {
+        Node strip = node.getParent();
+        while (strip != null && strip.getStyleClass().stream().noneMatch(STRIPS::contains)) {
+            strip = strip.getParent();
+        }
+        double right = strip == null ? width : strip.localToScene(strip.getBoundsInLocal()).getMaxX();
+        boolean isInTable = node.getParent() != null && node.getParent().getStyleClass().contains("table-cell");
+        return !isInTable && place.getWidth() > 1 && place.getMaxX() > right + 1;
+    }
+
+    private static boolean isVisible(Node node) {
+        return node == null || node.isVisible() && isVisible(node.getParent());
+    }
+
+    /** True for a text with Sinhala letters, without any words, or from the list of international words. */
+    private static boolean isSinhala(String text) {
+        return text == null || text.chars().anyMatch(letter -> letter >= 0x0D80 && letter <= 0x0DFF) || !text.matches(".*[A-Za-z]{2}.*")
+            || INTERNATIONAL.contains(text);
     }
 
     private void finish() {
@@ -173,12 +230,13 @@ public class SelfCheck extends Application {
         return paper;
     }
 
-    private void show(Parent page) {
+    private Scene show(Parent page) {
         DesktopApp.style(page);
-        Scene scene = new Scene(page, WIDTH, HEIGHT);
+        Scene scene = new Scene(page, width, HEIGHT);
         DesktopApp.addStyleSheet(scene);
         stage.setScene(scene);
         stage.show();
+        return scene;
     }
 
     private Path picture(Parent page, String name) throws IOException {

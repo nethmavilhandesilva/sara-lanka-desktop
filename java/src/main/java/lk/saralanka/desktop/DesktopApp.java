@@ -143,7 +143,7 @@ public class DesktopApp extends Application {
                 startLink();
             } catch (IOException e) {
                 LOG.log(Level.SEVERE, "The second computer cannot connect", e);
-                Platform.runLater(() -> Ui.message(window, "The second computer cannot connect.\n\n" + e.getMessage()));
+                Platform.runLater(() -> Ui.message(window, Texts.tr("දෙවන පරිගණකයට සම්බන්ධ විය නොහැක.") + "\n\n" + e.getMessage()));
             }
         }
     }
@@ -227,13 +227,12 @@ public class DesktopApp extends Application {
         // Bills typed here before would no longer be shown anywhere
         long waiting = session == null || isSecond() ? 0 : session.getApi().unsentCount();
         if (waiting > 0) {
-            return waiting + " line(s) are only on this computer. Hold (F5), print or delete them first.";
+            return Texts.tr("මෙම පරිගණකයේ පමණක් ඇති පේළි තිබේ. පළමුව ඒවා රඳවන්න (F5), මුද්‍රණය කරන්න හෝ මකන්න:") + " " + waiting;
         }
         String station = settings.get(Settings.STATION, "pc-" + UUID.randomUUID());
         String host = new RemoteApi(pairingCode, address, LinkServer.PORT, station, count -> false, found -> { }).find();
         if (host == null) {
-            return "The main computer was not found. Check the code, that the connection is switched on there, that Windows Firewall allows it, "
-                + "and that both computers are on the same network.";
+            return Texts.tr("ප්‍රධාන පරිගණකය හමු නොවීය. කේතය, එහි සම්බන්ධතාවය සක්‍රිය බව, Windows Firewall අවසර දී ඇති බව සහ පරිගණක දෙකම එකම ජාලයේ ඇති බව පරීක්ෂා කරන්න.");
         }
         settings.set(Settings.STATION, station);
         settings.set(Settings.JOIN_CODE, pairingCode);
@@ -254,16 +253,16 @@ public class DesktopApp extends Application {
             if (updater.getState() == Updater.State.READY) {
                 askToRestart();
             } else if (updater.getState() == Updater.State.FAILED) {
-                Ui.message(window, "The update could not be downloaded.\n" + updater.getProblem());
+                Ui.message(window, Texts.tr("නව අනුවාදය බාගත කළ නොහැකි විය.") + "\n" + updater.getProblem());
             } else {
-                Ui.message(window, "You have the newest version (" + updater.getVersion() + ").");
+                Ui.message(window, Texts.tr("ඔබ සතුව ඇත්තේ නවතම අනුවාදයයි:") + " " + updater.getVersion());
             }
         }));
     }
 
     private void askToRestart() {
-        if (Ui.confirm(window, "Version " + updater.getNewVersion() + " is ready. Restart now?\n\n"
-            + "It is installed when the program is closed. Unprinted bills stay as they are.")) {
+        if (Ui.confirm(window, Texts.tr("නව අනුවාදය සූදානම්. දැන් නැවත ආරම්භ කරන්නද?") + " (" + updater.getNewVersion() + ")\n\n"
+            + Texts.tr("වැඩසටහන වසන විට එය ස්ථාපනය වේ. මුද්‍රණය නොකළ බිල්පත් එලෙසම පවතී."))) {
             opensAgain = true;
             Platform.exit();
         }
@@ -311,9 +310,8 @@ public class DesktopApp extends Application {
     /** Called from a background thread before the day process, when lines are only in SQLite. */
     private boolean confirmDayProcess(long count) {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
-        Platform.runLater(() -> answer.complete(Ui.confirm(window, "වාර්තා " + count + " ක් තවම මෙම පරිගණකයේ පමණක් ඇත.\n\n" + count
-            + " bill line(s) are only on this computer. They will NOT be part of this day's report and history.\n"
-            + "Press F5 on open bills first, or continue and keep them for the next day.")));
+        Platform.runLater(() -> answer.complete(Ui.confirm(window, Texts.tr("මෙම පරිගණකයේ පමණක් ඇති පේළි:") + " " + count + "\n\n"
+            + Texts.tr("ඒවා මෙම දවසේ වාර්තාවට ඇතුළත් නොවේ. පළමුව විවෘත බිල්පත් රඳවන්න (F5), නැතහොත් ඊළඟ දවසට තබා ඉදිරියට යන්න."))));
         return answer.join();
     }
 
