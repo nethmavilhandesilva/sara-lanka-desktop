@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sara Lanka Desktop</title><link rel="stylesheet" href="/desktop/page.css"></head><body>
+<form id="form"><h1>මෙම පරිගණකය සකසන්න / Set up this computer</h1>
+<p>Choose the server your shop's website uses. Printed bills are saved in its database.</p>
+<h2>Main computer, or the only one</h2><div id="list"></div>
+<h2>Second computer</h2><label><input type="radio" name="server" value="second"> Second cashier: use the bills of the main computer
+<input type="text" id="code" placeholder="Code, for example ABCD-EFGH-JKMN" autocomplete="off"><input type="text" id="host" placeholder="Address of the main computer (only if it is not found)" autocomplete="off"></label>
+<div id="error" role="alert"></div><button>Save and continue</button></form>
+<script>
+ const list = document.getElementById('list'), error = document.getElementById('error'), form = document.getElementById('form'), button = form.querySelector('button');
+ const code = document.getElementById('code'), host = document.getElementById('host');
+ const option = (value, title, detail, checked) => {
+   const label = document.createElement('label'), radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'server', value, checked });
+   label.append(radio, ' ' + title); label.append(Object.assign(document.createElement('small'), { textContent: detail })); list.append(label); return label;
+ };
+ code.onfocus = host.onfocus = () => { form.querySelector('input[value=second]').checked = true; };
+ fetch('/desktop/servers').then(r => r.json()).then(({ servers, current }) => {
+   const known = Object.entries(servers);
+   known.forEach(([title, url]) => option(url, title, url, url === current));
+   const other = option('other', 'Another address', '', !!current && !known.some(([, url]) => url === current));
+   const text = Object.assign(document.createElement('input'), { type: 'text', id: 'address', placeholder: 'https://...', value: other.querySelector('input').checked ? current : '' });
+   text.onfocus = () => { other.querySelector('input').checked = true; }; other.append(text);
+   form.onsubmit = async (e) => {
+     e.preventDefault(); error.textContent = '';
+     const picked = form.querySelector('input[name=server]:checked');
+     if (!picked) { error.textContent = 'Please choose one.'; return; }
+     const second = picked.value === 'second';
+     button.disabled = true; button.textContent = second ? 'Looking for the main computer...' : 'Checking...';
+     const answer = await fetch(second ? '/desktop/join' : '/desktop/setup', { method: 'POST', body: JSON.stringify(second ? { code: code.value, host: host.value } : { backendUrl: picked.value === 'other' ? text.value : picked.value }) }).then(r => r.json()).catch(err => ({ error: err.message }));
+     button.disabled = false; button.textContent = 'Save and continue';
+     if (answer.ok) location.href = '/login'; else error.textContent = answer.error;
+   };
+ });
+</script></body></html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sara Lanka Desktop</title><link rel="stylesheet" href="/desktop/page.css"></head><body>
+<form id="form"><h1>අයකැමියන් දෙදෙනෙක් / Two cashiers</h1>
+<p>Both computers use the same unprinted bills, kept on this computer. This computer must be on while the other one is used.</p>
+<button></button><div id="error" role="alert"></div>
+<div id="on" hidden>
+ <p><b>On the second computer:</b> install the same program, choose <b>Second computer</b> on the first screen, and type this code:</p>
+ <output id="code"></output>
+ <p>If it does not find this computer by itself, also type this address: <b id="address"></b></p>
+ <p>If Windows asks about the firewall, press <b>Allow access</b>.</p>
+</div>
+<a href="/sales">← Back to billing</a></form>
+<script>
+ const button = document.querySelector('button'), error = document.getElementById('error');
+ let on = false;
+ const show = async () => {
+   const state = await (await fetch('/desktop/share-state')).json();
+   on = state.on;
+   document.getElementById('on').hidden = !on;
+   document.getElementById('code').textContent = state.code;
+   document.getElementById('address').textContent = state.addresses.join('  or  ') || 'no network';
+   button.textContent = on ? 'Switch off the connection' : 'Switch on the connection';
+   button.className = on ? 'quiet' : '';
+ };
+ document.getElementById('form').onsubmit = async (e) => {
+   e.preventDefault(); button.disabled = true; error.textContent = '';
+   const answer = await fetch('/desktop/share', { method: 'POST', body: JSON.stringify({ on: !on }) }).then(r => r.json()).catch(err => ({ error: err.message }));
+   if (answer.error) error.textContent = answer.error;
+   await show(); button.disabled = false;
+ };
+ show();
+</script></body></html>

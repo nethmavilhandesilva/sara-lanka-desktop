@@ -1,0 +1,10 @@
+body{font-family:'Segoe UI','Iskoola Pota',sans-serif;background:#eef3ee;display:grid;place-items:center;min-height:100vh;margin:0;color:#1c2b1f}
+form{background:#fff;padding:32px;border-radius:12px;width:480px;box-shadow:0 8px 30px #0002}
+h1{font-size:20px;margin:0 0 6px} h2{font-size:15px;margin:18px 0 8px} p{margin:0 0 16px;color:#52635a;line-height:1.45}
+label{display:block;padding:12px;border:1px solid #cfd9d1;border-radius:8px;margin-bottom:10px;cursor:pointer}
+small{display:block;color:#5d6d64;margin-left:24px;overflow-wrap:anywhere}
+input[type=text]{width:100%;box-sizing:border-box;padding:9px;margin-top:8px;font-size:14px}
+button{width:100%;padding:12px;font-size:16px;border:0;border-radius:8px;background:#1f6b3a;color:#fff;cursor:pointer} button:disabled{opacity:.6} button.quiet{background:#5d6d64}
+#error{color:#a3201a;min-height:20px;margin:10px 0;line-height:1.4}
+output{display:block;font:600 30px Consolas,Menlo,monospace;letter-spacing:2px;text-align:center;background:#eef3ee;border-radius:8px;padding:14px;margin-bottom:16px;user-select:text}
+a{color:#1f6b3a}
