@@ -16,7 +16,6 @@
 .top-bar { -fx-background-color: black; -fx-border-color: #008080; -fx-border-width: 0 0 4 0; -fx-padding: 5 8; }
 .bottom-bar { -fx-background-color: black; -fx-border-color: #008080; -fx-border-width: 4 0 0 0; -fx-padding: 8 16; }
 .shop-name { -fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold; -fx-padding: 0 8 0 4; }
-.bar-label { -fx-text-fill: white; -fx-font-size: 12px; -fx-padding: 0 0 0 8; }
 .business-date { -fx-text-fill: #ff4444; -fx-font-weight: bold; -fx-padding: 0 8; }
 .bar-button { -fx-background-color: transparent; -fx-border-color: #f8f9fa; -fx-border-radius: 4; -fx-text-fill: white; -fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 5 6; }
 .green-button { -fx-border-color: #198754; }
