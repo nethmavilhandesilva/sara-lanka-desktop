@@ -1,0 +1,191 @@
+package lk.saralanka.desktop.ui;
+
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.text.Font;
+import javafx.stage.Window;
+import javafx.util.StringConverter;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+
+/** Small building blocks that several screens use. */
+public final class Ui {
+
+    /** Fonts with Sinhala letters: Windows, Mac, others. */
+    private static final List<String> SINHALA_FONTS = List.of("Iskoola Pota", "Nirmala UI", "Sinhala Sangam MN", "Sinhala MN", "Noto Sans Sinhala");
+    private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Colombo"));
+    private static final String DIGITS = "\\d*\\.?\\d*";
+
+    private Ui() {
+    }
+
+    /** The font for all texts of the program. */
+    public static String fontFamily() {
+        List<String> installed = Font.getFamilies();
+        return SINHALA_FONTS.stream().filter(installed::contains).findFirst().orElse("System");
+    }
+
+    /** For example 1,234.50 */
+    public static String money(double value) {
+        return format("#,##0.00", value);
+    }
+
+    /** For example 1,234.5: at most two decimals, and none that are zero. */
+    public static String shortNumber(double value) {
+        return format("#,##0.##", value);
+    }
+
+    /** For example 1234.5: for entry fields. */
+    public static String plainNumber(double value) {
+        return format("0.##", value);
+    }
+
+    private static String format(String pattern, double value) {
+        DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.US));
+        format.setRoundingMode(RoundingMode.HALF_UP);
+        return format.format(BigDecimal.valueOf(value));
+    }
+
+    public static Label label(String text, String... styleClasses) {
+        Label label = new Label(text);
+        label.getStyleClass().addAll(styleClasses);
+        label.setMinWidth(Region.USE_PREF_SIZE);
+        return label;
+    }
+
+    public static Button button(String text, Runnable action, String... styleClasses) {
+        Button button = new Button(text);
+        button.getStyleClass().addAll(styleClasses);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setOnAction(event -> action.run());
+        return button;
+    }
+
+    /** Takes all free space between its neighbours. */
+    public static Region spacer() {
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        return spacer;
+    }
+
+    public static TextField field(String placeholder, double width, String... styleClasses) {
+        TextField field = new TextField();
+        field.setPromptText(placeholder);
+        field.setMinWidth(width);
+        field.setPrefWidth(width);
+        field.setMaxWidth(width);
+        field.getStyleClass().addAll(styleClasses);
+        return field;
+    }
+
+    /** Everything typed becomes upper case. */
+    public static TextField upperCase(TextField field) {
+        field.setTextFormatter(new TextFormatter<>(change -> {
+            change.setText(change.getText().toUpperCase(Locale.ROOT));
+            return change;
+        }));
+        return field;
+    }
+
+    /** Only digits and one decimal point can be typed. */
+    public static TextField numeric(TextField field) {
+        field.setTextFormatter(new TextFormatter<>(change -> change.getControlNewText().matches(DIGITS) ? change : null));
+        return field;
+    }
+
+    /** A time of the server (UTC, for example "2026-12-31T04:10:00.000000Z") as date and time of Sri Lanka. */
+    public static String localTime(String time) {
+        try {
+            return LOCAL_TIME.format(OffsetDateTime.parse(time));
+        } catch (DateTimeParseException e) {
+            return time.replace('T', ' '); // saved without a time zone: already local
+        }
+    }
+
+    /** A date field that shows and accepts dates like 2026-12-31. */
+    public static DatePicker datePicker(LocalDate date) {
+        DatePicker picker = new DatePicker(date);
+        picker.setPromptText("yyyy-mm-dd");
+        picker.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(LocalDate value) {
+                return value == null ? "" : value.toString();
+            }
+
+            @Override
+            public LocalDate fromString(String text) {
+                try {
+                    return LocalDate.parse(text.trim());
+                } catch (DateTimeParseException e) {
+                    return null;
+                }
+            }
+        });
+        return picker;
+    }
+
+    /** Runs the action when Enter is pressed in the date field. */
+    public static void onEnter(DatePicker picker, Runnable action) {
+        picker.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ENTER) {
+                event.consume();
+                action.run();
+            }
+        });
+    }
+
+    /** The date in the field, also when it was just typed; an empty text when there is no valid date. */
+    public static String dateOf(DatePicker picker) {
+        return Objects.toString(picker.getConverter().fromString(picker.getEditor().getText()), "");
+    }
+
+    public static void focus(TextField field) {
+        field.requestFocus();
+        field.selectAll();
+    }
+
+    /** Shows or hides a node; a hidden one takes no space. */
+    public static void setShown(Node node, boolean shown) {
+        node.setVisible(shown);
+        node.setManaged(shown);
+    }
+
+    public static void message(Window owner, String text) {
+        alert(owner, Alert.AlertType.INFORMATION, text, ButtonType.OK).showAndWait();
+    }
+
+    public static boolean confirm(Window owner, String text) {
+        return alert(owner, Alert.AlertType.CONFIRMATION, text, ButtonType.OK, ButtonType.CANCEL).showAndWait().filter(ButtonType.OK::equals).isPresent();
+    }
+
+    private static Alert alert(Window owner, Alert.AlertType type, String text, ButtonType... buttons) {
+        Alert alert = new Alert(type, text, buttons);
+        alert.initOwner(owner);
+        alert.setHeaderText(null);
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.getDialogPane().setStyle("-fx-font-family: '" + fontFamily() + "';");
+        return alert;
+    }
+}

@@ -1,0 +1,452 @@
+package lk.saralanka.desktop.ui;
+
+import com.google.gson.JsonObject;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.util.Duration;
+import lk.saralanka.desktop.Session;
+import lk.saralanka.desktop.Settings;
+import lk.saralanka.desktop.Texts;
+import lk.saralanka.desktop.data.ApiException;
+import lk.saralanka.desktop.data.Json;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.stream.Collectors;
+
+/**
+ * Supplier billing: printed supplier bills on the left, the chosen bill in the middle, suppliers with unprinted lines on
+ * the right. F2 shows the bill, F4 prints it. Printing an unprinted bill gives it its number.
+ */
+class SupplierView extends HBox implements Screen {
+
+    private static final Logger LOG = Logger.getLogger(SupplierView.class.getName());
+    private static final Duration REFRESH_EVERY = Duration.seconds(8);
+    private static final double PICTURE_SIZE = 60;
+    private static final String PAPER = "supplierPaper";
+    private static final String BULK = "supplierBulkPrint";
+    private static final String SIZE = "supplierBillSize";
+    private static final String SIZE_4_INCH = "4inch";
+
+    private final Session session;
+    private final Settings settings;
+    private final BillPrinter printer;
+
+    // The bill on the screen
+    private String supplier;
+    private String billNo;
+    private List<JsonObject> lines = List.of();
+    private double advance;
+    private double loan;
+    private boolean loading;
+    private boolean printWhenLoaded;
+    private boolean printing;
+    /** The amount in the field for the payment is saved together with the bill. */
+    private boolean savesPayment;
+    /** Grows when another bill is opened; an answer for an earlier bill is then ignored. */
+    private int opened;
+    private String summaryVersion = "";
+    private boolean refreshing;
+
+    private final SupplierList printedList = new SupplierList(true, "මුද්‍රණය කළ", bill -> open(Json.text(bill, "supplier_code"), Json.text(bill, "supplier_bill_no")));
+    private final SupplierList unprintedList = new SupplierList(false, "මුද්‍රණය නොකළ", bill -> open(Json.text(bill, "supplier_code"), null));
+    private final Label title = Ui.label("", "screen-title");
+    private final TextField phone = Ui.field(Texts.tr("දුරකථන අංකය..."), 200, "entry-field");
+    private final Label phoneNote = Ui.label("", "note");
+    private final PersonPicture picture;
+    private final RecordTable table = new RecordTable();
+    private final RecordTable items = new RecordTable();
+    private final FlowPane totals = new FlowPane(28, 6);
+    private final TextField advanceAmount = Ui.numeric(Ui.field("0.00", 180, "entry-field", "number-field"));
+    private final TextField paying = Ui.numeric(Ui.field("0.00", 180, "entry-field", "number-field"));
+    private final Label payNote = Ui.label("", "note");
+    private final Label billTotal = Ui.label("", "supplier-total");
+    private final Button print = Ui.button("", this::print, "print-button");
+    private final VBox details = new VBox(14);
+    private final Timeline refresh = new Timeline(new KeyFrame(REFRESH_EVERY, event -> refreshLists()));
+
+    /** @param showLoans opens the payments for printed bills */
+    SupplierView(Session session, Settings settings, Runnable showLoans) {
+        this.session = session;
+        this.settings = settings;
+        printer = new BillPrinter(settings);
+        picture = new PersonPicture(session, "suppliers/profiles", PICTURE_SIZE);
+        getStyleClass().add("billing");
+        buildTables();
+        ScrollPane middle = new ScrollPane(buildMiddle(showLoans));
+        middle.setFitToWidth(true);
+        middle.getStyleClass().addAll("bill-page", "supplier-page");
+        HBox.setHgrow(middle, Priority.ALWAYS);
+        getChildren().addAll(printedList, middle, unprintedList);
+        addEventFilter(KeyEvent.KEY_PRESSED, this::shortcut);
+        close();
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    private void buildTables() {
+        table.addTicks();
+        table.addColumn(Texts.tr("බිල් අං:"), 70, line -> Json.textOrEmpty(line, Json.textOrEmpty(line, "bill_no").isEmpty() ? "supplier_bill_no" : "bill_no"));
+        table.addColumn(Texts.tr("ගනුදෙ"), 80, "customer_code");
+        table.addColumn(Texts.tr("අයිත"), 120, "item_name");
+        table.addColumn(Texts.tr("අසුරුම්"), 60, "packs");
+        table.addColumn(Texts.tr("බර"), 80, "weight");
+        table.addColumn(Texts.tr("ගනුදෙ මිල"), 80, "price_per_kg");
+        table.addColumn(Texts.tr("සැපයුම් මිල"), 80, "SupplierPricePerKg");
+        table.addColumn(Texts.tr("ගනුදෙ එක"), 100, line -> Ui.money(SupplierBill.grossOf(line)));
+        table.addColumn(Texts.tr("සැපයුම් එක"), 100, line -> Ui.money(Json.number(line, "SupplierTotal")));
+        table.addColumn(Texts.tr("කොමි"), 80, line -> Ui.money(SupplierBill.commissionOf(line)));
+        table.setWhenClicked(table::toggle);
+        table.setWhenRightClicked(this::changeCodesOfTicked);
+        items.addColumn(Texts.tr("අයිතමය නම"), 200, "item_name");
+        items.addColumn(Texts.tr("බර(kg)"), 120, item -> Ui.shortNumber(Json.number(item, "weight")));
+        items.addColumn(Texts.tr("මලු"), 100, item -> String.valueOf(Json.integer(item, "packs")));
+    }
+
+    private VBox buildMiddle(Runnable showLoans) {
+        phone.setOnAction(event -> savePhone());
+        HBox head = new HBox(14, title, phone, phoneNote, Ui.spacer(), picture);
+        HBox advanceRow = new HBox(12, Ui.label(Texts.tr("අත්තිකාරම් ඇතුලත් කරන්න (Advance Entry)"), "yellow-text"), advanceAmount,
+            Ui.button("Update Advance", this::saveAdvance, "primary-button"));
+        advanceAmount.setOnAction(event -> saveAdvance());
+        paying.setOnAction(event -> payAndPrint());
+        HBox payRow = new HBox(12, Ui.label(Texts.tr("ගෙවූ මුදල (Paid):"), "yellow-text"), paying, payNote);
+        HBox totalRow = new HBox(Ui.label(Texts.tr("තෝරාගත් බිල් එකතුව (Selected Bill Total)"), "white-text"), Ui.spacer(), billTotal);
+        totalRow.getStyleClass().add("totals-bar");
+        for (HBox row : List.of(head, advanceRow, payRow, totalRow)) {
+            row.setAlignment(Pos.CENTER_LEFT);
+        }
+        details.getChildren().addAll(totals, items, advanceRow, payRow, totalRow);
+        print.setMaxWidth(Double.MAX_VALUE);
+        VBox middle = new VBox(14, buildOptions(showLoans), head, table, details, print, Ui.label("F2 = preview, F4 = print", "white-text"));
+        middle.getStyleClass().add("bill-form");
+        return middle;
+    }
+
+    private HBox buildOptions(Runnable showLoans) {
+        ComboBox<String> paper = new ComboBox<>();
+        paper.getItems().addAll("Thermal", "A4 Paper");
+        paper.getSelectionModel().select(isA4() ? 1 : 0);
+        Button size = Ui.button("", () -> { }, "other-button");
+        size.setText("Size: " + (isFourInch() ? "4inch" : "3inch"));
+        size.setOnAction(event -> {
+            settings.set(SIZE, isFourInch() ? null : SIZE_4_INCH);
+            size.setText("Size: " + (isFourInch() ? "4inch" : "3inch"));
+        });
+        Ui.setShown(size, !isA4());
+        paper.setOnAction(event -> {
+            settings.set(PAPER, paper.getSelectionModel().getSelectedIndex() == 1 ? BillPrinter.PAPER_A4 : BillPrinter.PAPER_THERMAL);
+            Ui.setShown(size, !isA4());
+        });
+        CheckBox bulk = new CheckBox("Bulk Printing");
+        bulk.setSelected(isBulk());
+        bulk.setOnAction(event -> settings.set(BULK, String.valueOf(bulk.isSelected())));
+        HBox options = new HBox(12, Ui.label(Texts.tr("සැපයුම්කරු වාර්තාව"), "screen-title"), Ui.spacer(),
+            Ui.button(Texts.tr("සැපයුම්කරු ණය"), showLoans, "other-button"), Ui.label("Format:", "white-text"), paper, size, bulk);
+        options.setAlignment(Pos.CENTER_LEFT);
+        options.getChildren().forEach(node -> node.setFocusTraversable(false));
+        return options;
+    }
+
+    private boolean isA4() {
+        return BillPrinter.PAPER_A4.equals(settings.get(PAPER, BillPrinter.PAPER_A4));
+    }
+
+    private boolean isFourInch() {
+        return SIZE_4_INCH.equals(settings.get(SIZE, ""));
+    }
+
+    private boolean isBulk() {
+        return Boolean.parseBoolean(settings.get(BULK, "true"));
+    }
+
+    // ------------------------------------------------------------------ lists
+
+    @Override
+    public void start() {
+        refreshLists();
+        refresh.setCycleCount(Animation.INDEFINITE);
+        refresh.play();
+    }
+
+    @Override
+    public void stop() {
+        refresh.stop();
+    }
+
+    /** Reads the side lists. The answer has no lists when nothing changed. */
+    private void refreshLists() {
+        if (refreshing || printing) {
+            return;
+        }
+        refreshing = true;
+        session.run(() -> session.request("GET", "/suppliers/screen?summary_v=" + summaryVersion, null).getObject(), answer -> {
+            refreshing = false;
+            JsonObject summary = Json.child(answer, "summary");
+            if (summary != null && !printing) {
+                printedList.update(Json.objects(summary, "printed"));
+                unprintedList.update(Json.objects(summary, "unprinted"));
+            }
+            summaryVersion = printing ? "" : Json.textOrEmpty(answer, "summary_v");
+        }, problem -> {
+            refreshing = false;
+            LOG.log(Level.FINE, "Lists not refreshed", problem);
+        });
+    }
+
+    // ------------------------------------------------------------------ the chosen bill
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    /** Opens a bill. It is always read again, so a bill is never printed from old lines. */
+    private void open(String supplierCode, String number) {
+        int openedNow = ++opened;
+        supplier = supplierCode;
+        billNo = number;
+        loading = true;
+        printWhenLoaded = false;
+        savesPayment = false;
+        showBill(new JsonObject());
+        phoneNote.setText("");
+        payNote.setText("");
+        paying.clear();
+        advanceAmount.clear();
+        table.clearTicks();
+        String address = "/suppliers/screen?summary=0&supplier=" + encode(supplierCode) + (number == null ? "" : "&bill=" + encode(number));
+        session.run(() -> Json.child(session.request("GET", address, null).getObject(), "bill"), bill -> {
+            if (openedNow == opened) {
+                loading = false;
+                showBill(bill);
+                if (printWhenLoaded) {
+                    print();
+                }
+            }
+        }, problem -> {
+            if (openedNow == opened) {
+                close();
+                Ui.message(getScene().getWindow(), problem.getMessage());
+            }
+        });
+        requestFocus();
+    }
+
+    /** Shows the lines with the supplier's advance, loan, phone number and photo. */
+    private void showBill(JsonObject bill) {
+        JsonObject profile = Json.child(bill, "profile");
+        lines = Json.objects(bill, "details");
+        loan = Json.number(bill, "loan");
+        advance = Json.number(profile, "advance_amount");
+        phone.setText(Json.textOrEmpty(profile, "telephone_no"));
+        picture.show(profile);
+        showTotals();
+    }
+
+    private void showTotals() {
+        boolean isOpen = supplier != null;
+        title.setText(!isOpen ? "" : supplier + "   " + Texts.tr("බිල් අංකය:") + " " + (billNo == null ? "N/A" : billNo));
+        Ui.setShown(phone, isOpen);
+        phone.setDisable(billNo != null);
+        table.show(lines);
+        Ui.setShown(details, !lines.isEmpty());
+        SupplierBill bill = bill(0);
+        items.show(bill.getItemTotals());
+        showTotalsRow(bill);
+        billTotal.setText("Rs. " + Ui.money(bill.getSupplierTotal()));
+        print.setDisable(lines.isEmpty());
+        print.setText(!isOpen ? "Select a Bill First" : loading ? "Processing..." : billNo == null ? "Print & Finalize Bill (F4)" : "Print Copy (F4)");
+    }
+
+    private void showTotalsRow(SupplierBill bill) {
+        totals.getChildren().setAll(Ui.label("TOTALS", "white-text"), Ui.label(Texts.tr("අසුරුම්") + " " + bill.getPacks(), "white-text"),
+            Ui.label(Texts.tr("බර") + " " + String.format(Locale.US, "%.3f", bill.getWeight()), "white-text"),
+            Ui.label(Texts.tr("ගනුදෙ එක") + " " + Ui.money(bill.getGross()), "white-text"),
+            Ui.label(Texts.tr("සැපයුම් එක") + " " + Ui.money(bill.getSupplierTotal()), "white-text"),
+            Ui.label(Texts.tr("කොමි") + " " + Ui.money(bill.getCommission()), "white-text"), Ui.label(Texts.tr("අත්තිකාරම්") + " " + Ui.money(advance), "yellow-text"));
+    }
+
+    private SupplierBill bill(double paid) {
+        return new SupplierBill(supplier, lines, advance, paid, loan);
+    }
+
+    private void close() {
+        opened++;
+        supplier = null;
+        billNo = null;
+        loading = false;
+        showBill(new JsonObject());
+    }
+
+    // ------------------------------------------------------------------ changes
+
+    private void savePhone() {
+        phoneNote.setText("Updating...");
+        session.run(() -> session.request("POST", "/suppliers/update-phone", Json.object("code", supplier, "telephone_no", phone.getText())),
+            answer -> phoneNote.setText("✓ Saved"), problem -> phoneNote.setText(problem.getMessage()));
+    }
+
+    private void saveAdvance() {
+        if (advanceAmount.getText().isEmpty()) {
+            return;
+        }
+        int bill = opened;
+        JsonObject body = Json.object("code", supplier, "advance_amount", advanceAmount.getText());
+        session.run(() -> Json.child(session.request("POST", "/suppliers/advance", body).getObject(), "data"), saved -> {
+            if (bill == opened) {
+                advance = Json.number(saved, "advance_amount");
+                advanceAmount.clear();
+                showTotals();
+            }
+        }, problem -> Ui.message(getScene().getWindow(), Texts.tr("යාවත්කාලීන කිරීම අසාර්ථක විය.") + "\n" + problem.getMessage()));
+    }
+
+    /** Right click: the ticked lines get another supplier and/or customer. */
+    private void changeCodesOfTicked() {
+        List<JsonObject> ticked = table.getTicked();
+        CodesDialog dialog = new CodesDialog(getScene().getWindow(), ticked);
+        dialog.showAndWait().ifPresent(codes -> {
+            JsonObject body = Json.merge(Json.object("transaction_ids", ticked.stream().map(Json::id).collect(Collectors.toList())), codes);
+            session.save(() -> session.request("PUT", "/sales/bulk-update-supplier", body), answer -> open(supplier, billNo),
+                problem -> Ui.message(getScene().getWindow(), "Failed to update records:\n" + problem.getMessage()));
+        });
+    }
+
+    // ------------------------------------------------------------------ printing
+
+    private void shortcut(KeyEvent event) {
+        if (event.getCode() == KeyCode.F4) {
+            print();
+        } else if (event.getCode() == KeyCode.F2) {
+            if (!lines.isEmpty() && new BillPreview(getScene().getWindow(), layOut(bill(Json.number(paying.getText())), billNo), KeyCode.F4).showAndAsk()) {
+                print();
+            }
+        } else {
+            return;
+        }
+        event.consume();
+    }
+
+    private Printout layOut(SupplierBill bill, String number) {
+        String shownNumber = number == null ? "" : number;
+        return isA4() ? SupplierA4Bill.layOut(bill, shownNumber, isBulk())
+            : SupplierThermalBill.layOut(bill, shownNumber, isBulk(), isFourInch() ? SupplierThermalBill.WIDTH_4_INCH : SupplierThermalBill.WIDTH_3_INCH);
+    }
+
+    private void print() {
+        print(Json.number(paying.getText()));
+    }
+
+    /** Prints the bill and saves what the supplier is paid now. */
+    private void payAndPrint() {
+        double amount = Json.number(paying.getText());
+        if (amount <= 0) {
+            payNote.setText("Invalid amount");
+            return;
+        }
+        savesPayment = true;
+        print(amount);
+    }
+
+    /** Saves the payment for a bill that has its number now. Returns what went wrong, or null. */
+    private String savePayment(JsonObject payment, String number) {
+        try {
+            payment.addProperty("bill_no", number);
+            session.request("POST", "/supplier-loan", payment);
+            return null;
+        } catch (ApiException e) {
+            LOG.log(Level.WARNING, "Payment not saved", e);
+            return e.getMessage();
+        }
+    }
+
+    private void print(double paid) {
+        if (loading) {
+            printWhenLoaded = true; // printed as soon as the bill is here
+            return;
+        }
+        if (lines.isEmpty() || printing) {
+            savesPayment = false;
+            return;
+        }
+        printing = true;
+        SupplierBill bill = bill(paid);
+        // The server takes the payment off the total itself
+        JsonObject payment = savesPayment ? Json.object("code", supplier, "loan_amount", paid, "total_amount", bill.getSupplierTotal(), "type", "Cash") : null;
+        savesPayment = false;
+        String number = billNo;
+        JsonObject request = Json.object("transaction_ids", lines.stream().map(Json::id).collect(Collectors.toList()), "telephone_no", phone.getText(),
+            "advance_amount", advance, "supplier_code", supplier);
+        session.print(() -> {
+            JsonObject answer = number == null ? finish(request) : Json.object("new_bill_no", number);
+            if (payment != null) {
+                answer.addProperty("payment_problem", savePayment(payment, Json.text(answer, "new_bill_no")));
+            }
+            return answer;
+        }, answer -> {
+            printing = false;
+            String problem = Json.text(answer, "payment_problem");
+            if (problem != null) {
+                Ui.message(getScene().getWindow(), "The bill is saved, but the payment is not. Please enter it on the page \"Supplier Loan\".\n\n" + problem);
+            }
+            sendToPrinter(bill, Json.text(answer, "new_bill_no"));
+            sendSms(request, number, Json.text(answer, "print_token"));
+            summaryVersion = "";
+            close();
+            refreshLists();
+        }, problem -> {
+            printing = false;
+            Ui.message(getScene().getWindow(), "Bill could not be finalized: " + problem.getMessage());
+        });
+    }
+
+    /** Gives an unprinted bill its number. Sending it twice is safe: the server gives the same number again. */
+    private JsonObject finish(JsonObject request) {
+        JsonObject body = Json.merge(request.deepCopy(), Json.object("defer_sms", true));
+        JsonObject answer = session.requestWithRetry("/suppliers/mark-as-printed", body, Session.FEW_TRIES);
+        if (Json.textOrEmpty(answer, "new_bill_no").isEmpty()) {
+            throw new ApiException(422, "No bill number was returned");
+        }
+        return answer;
+    }
+
+    private void sendToPrinter(SupplierBill bill, String number) {
+        String problem = printer.print(layOut(bill, number), getScene().getWindow());
+        if (problem != null) {
+            Ui.message(getScene().getWindow(), "The bill was saved but not printed on paper. Check the printer, then print it again from the printed list.\n\n" + problem);
+        }
+    }
+
+    /** The server sends the SMS and email copy. For a copy of an old bill only when there is a phone number. */
+    private void sendSms(JsonObject request, String oldNumber, String printToken) {
+        if (printToken != null) {
+            runQuietly(() -> session.requestWithRetry("/suppliers/confirm-print", Json.object("print_token", printToken), Session.MANY_TRIES));
+        } else if (oldNumber != null && !Json.textOrEmpty(request, "telephone_no").isEmpty()) {
+            JsonObject body = Json.merge(request.deepCopy(), Json.object("bill_no", oldNumber, "is_reprint", true));
+            runQuietly(() -> session.request("POST", "/suppliers/resend-sms", body).getObject());
+        }
+    }
+
+    private void runQuietly(Supplier<JsonObject> work) {
+        session.run(work, answer -> { }, problem -> LOG.log(Level.WARNING, "Supplier bill SMS / email request failed", problem));
+    }
+}
