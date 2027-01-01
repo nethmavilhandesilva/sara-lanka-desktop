@@ -37,7 +37,7 @@ public class Updater {
     public enum State { IDLE, CHECKING, DOWNLOADING, READY, FAILED }
 
     private static final Logger LOG = Logger.getLogger(Updater.class.getName());
-    private static final String RELEASES = "https://api.github.com/repos/nethmavilhandesilva/sara-lanka-desktop/releases?per_page=30";
+    private static final String RELEASES = "https://api.github.com/repos/nethmavilhandesilva/sara-lanka-desktop/releases?per_page=100";
     private static final int FIRST_CHECK_SECONDS = 20;
     private static final int CHECK_EVERY_SECONDS = 2 * 3600;
     private static final int VERSION_PARTS = 3;
