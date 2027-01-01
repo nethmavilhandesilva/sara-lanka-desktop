@@ -34,7 +34,7 @@ class DayEndDialog extends Dialog<Void> {
         setTitle(Texts.tr("දින අවසාන ක්‍රියාවලිය"));
         ButtonType confirmType = new ButtonType(Texts.tr("දවස අවසන් කරන්න"), ButtonBar.ButtonData.OK_DONE);
         getDialogPane().getButtonTypes().addAll(confirmType, Ui.cancelButton());
-        getDialogPane().setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
+        getDialogPane().setStyle("-fx-font-family: '" + Ui.screenFont() + "';");
         date.setEditable(false);
         note.setWrapText(true);
         note.setMaxWidth(360);

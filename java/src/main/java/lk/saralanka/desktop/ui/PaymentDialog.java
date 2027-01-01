@@ -35,7 +35,7 @@ class PaymentDialog extends Dialog<JsonObject> {
         VBox cheque = new VBox(6, Ui.label(Texts.tr("බැංකුවේ නම:")), bank, Ui.label(Texts.tr("චෙක්පත් අංකය:")), chequeNo,
             Ui.label(Texts.tr("මාරු කළ යුතු දිනය (Realized Date):")), realizedDate);
         cheque.visibleProperty().bind(type.valueProperty().isEqualTo(CHEQUE));
-        getDialogPane().setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
+        getDialogPane().setStyle("-fx-font-family: '" + Ui.screenFont() + "';");
         getDialogPane().setContent(new VBox(6, Ui.label(bill, "screen-title"), Ui.label(Texts.tr("ගෙවීමට ඇති මුදල") + ": Rs. " + Ui.money(total), "strong-text"), Ui.label(Texts.tr("ගෙවීම් ක්‍රමය:")), type, Ui.label(Texts.tr("මුදල (Amount):")), amount, cheque));
         ButtonType okType = Ui.okButton();
         getDialogPane().getButtonTypes().addAll(okType, Ui.cancelButton());

@@ -84,7 +84,7 @@ abstract class ReportScreen extends VBox implements Screen {
         protected void updateItem(Report.Row row, boolean empty) {
             super.updateItem(row, empty);
             double width = Math.min(WIDEST, rows.getWidth() - SIDES);
-            setGraphic(empty || row == null || width <= 0 ? null : new ReportRows(width, FONT_SIZE).draw(row));
+            setGraphic(empty || row == null || width <= 0 ? null : new ReportRows(width, FONT_SIZE, Ui.screenFont()).draw(row));
         }
     }
 

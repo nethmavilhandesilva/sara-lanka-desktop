@@ -65,7 +65,7 @@ class PersonPicture extends StackPane {
         HBox pictures = new HBox(20, large(session, folder, Texts.tr("ප්‍රධාන රූපය"), Json.textOrEmpty(person, "profile_pic")),
             large(session, folder, Texts.tr("NIC ඉදිරිපස"), Json.textOrEmpty(person, "nic_front")),
             large(session, folder, Texts.tr("NIC පසුපස"), Json.textOrEmpty(person, "nic_back")));
-        pictures.setStyle("-fx-padding: 20; -fx-font-family: '" + Ui.fontFamily() + "';");
+        pictures.setStyle("-fx-padding: 20; -fx-font-family: '" + Ui.screenFont() + "';");
         Stage stage = new Stage();
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);

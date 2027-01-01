@@ -26,7 +26,7 @@ class CodesDialog extends Dialog<JsonObject> {
         setTitle(Texts.tr("කේත වෙනස් කරන්න"));
         setHeaderText(Texts.tr("සැපයුම්කරු") + ": " + listOf(lines, "supplier_code") + "\n" + Texts.tr("භාණ්ඩය") + ": " + listOf(lines, "item_name") + "\n" + Texts.tr("ගනුදෙනුකරු") + ": " + listOf(lines, "customer_code")
             + "\n" + Texts.tr("තෝරාගත් පේළි") + ": " + lines.size());
-        getDialogPane().setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
+        getDialogPane().setStyle("-fx-font-family: '" + Ui.screenFont() + "';");
         ButtonType okType = Ui.okButton();
         getDialogPane().getButtonTypes().addAll(okType, Ui.cancelButton());
         getDialogPane().setContent(new VBox(8, Ui.label(Texts.tr("නව සැපයුම්කරු කේතය")), supplier, Ui.label(Texts.tr("නව පාරිභෝගික කේතය")), customer));

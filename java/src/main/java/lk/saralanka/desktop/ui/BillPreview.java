@@ -30,7 +30,7 @@ class BillPreview {
         paper.setStyle("-fx-background-color: white; -fx-padding: 12;");
         ScrollPane scroll = new ScrollPane(paper);
         HBox buttons = new HBox(10, Ui.spacer(), Ui.button(printKey.getName() + " " + Texts.tr("මුද්‍රණය"), this::print, "primary-button"), Ui.button(Texts.tr("වසන්න"), stage::close));
-        buttons.setStyle("-fx-padding: 10; -fx-font-family: '" + Ui.fontFamily() + "';");
+        buttons.setStyle("-fx-padding: 10; -fx-font-family: '" + Ui.screenFont() + "';");
         // The look is only for the buttons: the bill must be shown as it is printed
         buttons.getStyleClass().add("root");
         buttons.getStylesheets().setAll(owner.getScene().getStylesheets());

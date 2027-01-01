@@ -21,15 +21,17 @@ class ReportRows {
 
     private final double width;
     private final double fontSize;
+    private final String font;
 
-    ReportRows(double width, double fontSize) {
+    ReportRows(double width, double fontSize, String font) {
         this.width = width;
         this.fontSize = fontSize;
+        this.font = font;
     }
 
     /** The report for the printer: the shop's name, the title and all rows. */
     static Printout layOut(Report report) {
-        ReportRows paper = new ReportRows(PAPER_WIDTH, PAPER_FONT);
+        ReportRows paper = new ReportRows(PAPER_WIDTH, PAPER_FONT, Ui.fontFamily());
         List<Region> parts = new ArrayList<>();
         parts.add(paper.head(report));
         report.getRows().forEach(row -> parts.add(paper.draw(row)));
@@ -44,10 +46,10 @@ class ReportRows {
         return head;
     }
 
-    private static Label text(String value, double size, boolean isBold) {
+    private Label text(String value, double size, boolean isBold) {
         Label label = new Label(value);
         label.setWrapText(true);
-        label.setStyle("-fx-text-fill: black; -fx-font-family: '" + Ui.fontFamily() + "'; -fx-font-size: " + size + "px;"
+        label.setStyle("-fx-text-fill: black; -fx-font-family: '" + font + "'; -fx-font-size: " + size + "px;"
             + (isBold ? " -fx-font-weight: bold;" : ""));
         return label;
     }

@@ -169,7 +169,7 @@ class RecordForm {
         buttons.setAlignment(Pos.CENTER_LEFT);
         VBox page = new VBox(Ui.label(stage.getTitle(), "master-title"), grid, error, buttons);
         page.getStyleClass().add("record-form");
-        page.setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
+        page.setStyle("-fx-font-family: '" + Ui.screenFont() + "';");
         Scene scene = new Scene(page);
         scene.getStylesheets().addAll(stage.getOwner().getScene().getStylesheets());
         stage.setScene(scene);
