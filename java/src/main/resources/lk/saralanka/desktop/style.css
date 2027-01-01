@@ -1,0 +1,115 @@
+/* Colours and sizes of the website's billing screen */
+.root { -fx-font-size: 14px; -fx-background-color: #a6caf0; }
+
+/* ---- login and set-up ---- */
+.form-page, .form-page > .viewport, .form-page > .viewport > .content > StackPane { -fx-background-color: #0f3d1e; }
+.form-page { -fx-background: #0f3d1e; }
+.form-card { -fx-background-color: white; -fx-background-radius: 14; -fx-padding: 30; -fx-max-width: 460; -fx-max-height: -1; }
+.form-title { -fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #1b6b35; }
+.form-subtitle { -fx-text-fill: #5f7266; }
+.form-label { -fx-font-weight: bold; -fx-text-fill: #1d2b22; }
+.form-card .text-field { -fx-padding: 9 12; }
+.primary-button { -fx-background-color: #1b6b35; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 9 18; -fx-background-radius: 8; }
+.error-box { -fx-background-color: #fee2e2; -fx-text-fill: #b91c1c; -fx-background-radius: 10; -fx-padding: 10; }
+
+/* ---- bars ---- */
+.top-bar { -fx-background-color: black; -fx-border-color: #008080; -fx-border-width: 0 0 4 0; -fx-padding: 5 8; }
+.bottom-bar { -fx-background-color: black; -fx-border-color: #008080; -fx-border-width: 4 0 0 0; -fx-padding: 8 16; }
+.shop-name { -fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold; -fx-padding: 0 8 0 4; }
+.bar-label { -fx-text-fill: white; -fx-font-size: 12px; -fx-padding: 0 0 0 8; }
+.business-date { -fx-text-fill: #ff4444; -fx-font-weight: bold; -fx-padding: 0 8; }
+.bar-button { -fx-background-color: transparent; -fx-border-color: #f8f9fa; -fx-border-radius: 4; -fx-text-fill: white; -fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 5 6; }
+.green-button { -fx-border-color: #198754; }
+.yellow-button { -fx-background-color: #ffc107; -fx-background-radius: 4; -fx-border-color: #ffc107; -fx-text-fill: black; }
+.chosen-button { -fx-background-color: #f8f9fa; -fx-text-fill: black; }
+.link-button { -fx-background-color: transparent; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 0; }
+.not-yet { -fx-font-size: 18px; -fx-font-weight: bold; }
+
+/* ---- lists of bills ---- */
+.billing { -fx-spacing: 14; -fx-padding: 12; }
+.bill-list { -fx-background-color: #a6caf0; -fx-border-color: black; -fx-border-radius: 8; }
+.bill-list-head { -fx-background-color: navy; -fx-padding: 6; }
+.bill-list-title { -fx-text-fill: white; -fx-font-weight: bold; }
+.bill-list .list-view { -fx-background-color: #a6caf0; -fx-padding: 4; }
+.bill-list .list-cell { -fx-background-color: #f9fafb; -fx-background-insets: 0 0 6 0; -fx-background-radius: 6; -fx-text-fill: #374151; -fx-font-weight: bold; -fx-padding: 6 4 12 6; }
+.bill-list .list-cell:hover { -fx-background-color: #f3f4f6; }
+.bill-list .list-cell:empty { -fx-background-color: transparent; }
+.bill-list .chosen-bill, .bill-list .chosen-bill:hover { -fx-background-color: #93c5fd; -fx-text-fill: black; }
+
+/* ---- the bill ---- */
+.bill-page, .bill-page > .viewport { -fx-background-color: black; -fx-background-radius: 12; }
+.bill-page { -fx-background: black; -fx-padding: 4; }
+.bill-form { -fx-background-color: black; -fx-padding: 16; }
+.bill-number { -fx-text-fill: red; -fx-font-size: 21px; -fx-font-weight: bold; -fx-min-width: 130; }
+.bill-total { -fx-text-fill: red; -fx-font-size: 18px; -fx-font-weight: bold; }
+.last-bill { -fx-text-fill: #4ade80; -fx-font-size: 18px; -fx-font-weight: bold; }
+.bill-form .check-box { -fx-text-fill: white; -fx-font-weight: bold; }
+.entry-field { -fx-font-size: 17px; -fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 8 10; -fx-text-fill: black; }
+.entry-field:focused { -fx-background-color: #2563eb, white; -fx-background-insets: -2, 1; }
+.number-field { -fx-alignment: center-right; }
+.customer-field { -fx-background-color: #0d0d4d; -fx-text-fill: white; -fx-border-color: #4a5568; -fx-border-radius: 8; }
+.customer-field:focused { -fx-background-color: #2563eb, #0d0d4d; }
+.loan-amount { -fx-text-fill: black; -fx-background-color: white; -fx-background-radius: 8; -fx-padding: 9 10; -fx-font-weight: bold; }
+.sale-table { -fx-background-color: black; -fx-base: black; -fx-control-inner-background: black; -fx-table-cell-border-color: #d1d5db; }
+.sale-table .column-header, .sale-table .column-header-background, .sale-table .filler { -fx-background-color: #f5fafb; -fx-border-color: #d1d5db; -fx-size: 40; }
+.sale-table .column-header .label { -fx-text-fill: black; -fx-font-weight: bold; }
+.sale-table .table-cell { -fx-text-fill: white; -fx-alignment: center; -fx-border-color: #d1d5db; -fx-border-width: 0 1 1 0; -fx-background-color: black; }
+.sale-table .table-row-cell:hover .table-cell { -fx-background-color: #1f2937; }
+.sale-table .check-box .box { -fx-background-color: #6b7280, white; -fx-background-insets: 0, 1; }
+.sale-table .check-box:selected .mark { -fx-background-color: #2563eb; }
+.full-height .scroll-bar { -fx-opacity: 0; -fx-pref-width: 0; -fx-pref-height: 0; }
+.delete-button { -fx-background-color: white; -fx-text-fill: #b91c1c; -fx-font-weight: bold; -fx-padding: 3 9; }
+.code-table { -fx-font-size: 15px; -fx-font-weight: bold; }
+.code-table .table-row-cell:selected { -fx-background-color: #bfdbfe; }
+.code-table .table-row-cell:selected .table-cell { -fx-text-fill: black; }
+.totals-bar { -fx-background-color: #111827; -fx-border-color: #3b82f6; -fx-border-width: 2; -fx-border-radius: 10; -fx-background-radius: 10; -fx-padding: 8 30; }
+.totals-bar .label { -fx-text-fill: white; -fx-font-weight: bold; }
+.totals-bar .to-pay { -fx-text-fill: #facc15; }
+.item-summary { -fx-background-color: white; -fx-padding: 10; }
+.item-summary .label { -fx-text-fill: black; }
+.item-summary-title { -fx-font-size: 18px; -fx-font-weight: bold; }
+.item-sum { -fx-font-size: 16px; -fx-font-weight: bold; }
+.breakdown { -fx-border-color: #3b82f6; -fx-border-width: 2; -fx-border-radius: 8; -fx-padding: 10; -fx-max-width: 450; }
+.breakdown .label { -fx-text-fill: white; -fx-font-weight: bold; }
+.sales-total { -fx-text-fill: red; -fx-font-size: 22px; -fx-font-weight: bold; }
+
+/* ---- supplier bills and loans ---- */
+.supplier-page, .supplier-page > .viewport, .supplier-page .bill-form { -fx-background-color: #091d3d; }
+.supplier-page { -fx-background: #091d3d; }
+.printed-suppliers .list-cell:filled, .printed-suppliers .list-cell:filled:hover { -fx-background-color: #1e88e5; -fx-text-fill: white; }
+.unprinted-suppliers .list-cell:filled, .unprinted-suppliers .list-cell:filled:hover { -fx-background-color: #ff7043; -fx-text-fill: white; }
+.screen-title { -fx-text-fill: white; -fx-font-size: 20px; -fx-font-weight: bold; }
+.white-text { -fx-text-fill: white; -fx-font-weight: bold; }
+.yellow-text { -fx-text-fill: #ffc107; -fx-font-weight: bold; }
+.green-text, .note { -fx-text-fill: #4ade80; -fx-font-weight: bold; }
+.red-text { -fx-text-fill: #f87171; -fx-font-weight: bold; }
+.supplier-total { -fx-text-fill: #4ade80; -fx-font-size: 20px; -fx-font-weight: bold; }
+.print-button { -fx-background-color: #ffc107; -fx-text-fill: #343a40; -fx-font-size: 16px; -fx-font-weight: bold; -fx-padding: 10; }
+.small-button { -fx-background-color: #ffc107; -fx-text-fill: black; -fx-padding: 3 9; }
+.bill-form .radio-button { -fx-text-fill: white; -fx-font-weight: bold; }
+.record-table .column-header .label { -fx-font-weight: bold; -fx-text-fill: black; }
+.record-table .column-header, .record-table .filler { -fx-size: 40; }
+.record-table .table-cell { -fx-alignment: center; }
+.person-picture { -fx-background-color: white; -fx-border-color: #008080; -fx-border-width: 3; -fx-border-radius: 8; -fx-background-radius: 8; -fx-cursor: hand; }
+
+/* Master files */
+.master-page { -fx-background-color: #a6caf0; -fx-padding: 16; -fx-spacing: 12; }
+.master-title { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: navy; }
+.master-note { -fx-text-fill: #14532d; -fx-font-weight: bold; }
+.master-error { -fx-text-fill: #b91c1c; -fx-font-weight: bold; }
+.record-form { -fx-background-color: #a6caf0; -fx-padding: 20; -fx-spacing: 14; }
+.thumbnail { -fx-cursor: hand; }
+.commission-form { -fx-background-color: #008080; -fx-padding: 14; -fx-spacing: 12; }
+.commission-form .radio-button { -fx-text-fill: white; -fx-font-weight: bold; }
+.admin-lists { -fx-background-color: black; -fx-background-radius: 10; -fx-padding: 20; -fx-spacing: 30; -fx-alignment: top-center; }
+.top-bar .menu-button .label { -fx-text-fill: white; }
+.top-bar .menu-button .label { -fx-padding: 0; }
+.top-bar .combo-box { -fx-font-size: 12px; }
+
+/* Reports, income and expenses */
+.report-title { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: black; }
+.report-paper { -fx-background-color: white; -fx-padding: 8; }
+.report-paper .list-cell, .report-paper .list-cell:odd { -fx-background-color: white; -fx-padding: 0 6; }
+.mode-button { -fx-background-color: #1b2433; -fx-border-color: #2c3a52; -fx-border-radius: 8; -fx-background-radius: 8; -fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 12 14; }
+.mode-button:selected { -fx-background-color: #1d4ed8; -fx-border-color: #60a5fa; }
+.form-card .radio-button, .form-card .check-box { -fx-text-fill: #1d2b22; }
