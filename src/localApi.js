@@ -1,9 +1,15 @@
 // Stands between the (unchanged) web screens and the hosted Laravel API.
 //
-//   * new bill lines, their edits, deletes and F5 (hold)  -> SQLite on this computer only
-//   * printing a bill                                     -> its lines move to the hosted database
-//   * lists and the supplier bill screen                  -> hosted records + SQLite records together
-//   * everything else                                     -> passed to the hosted API as it is
+//   * lines of the bill being typed         -> SQLite on this computer only
+//   * F5 (hold)                             -> the bill stays in SQLite and is also saved in the hosted database;
+//                                              from then on every change is made in both
+//   * printing a bill                       -> its lines are only in the hosted database
+//   * lists and the supplier bill screen    -> hosted records + SQLite records, each line once
+//   * everything else (reports, loans, ...) -> passed to the hosted API as it is, nothing is kept here
+//
+// A held line in SQLite knows its hosted record (hosted_id). Changes wait in the outbox and are sent in
+// order, so they also arrive after the internet was away. The hosted record decides when both differ and
+// nothing is waiting: a bill edited, printed or deleted on the website changes here too.
 //
 // Two computers can work on one SQLite file: the second one sends its requests here (see link.js).
 // Every request then says which computer ("station") it comes from. The bill a cashier is still typing
@@ -18,6 +24,8 @@ const LINES_PER_REQUEST = 100;
 const READ_TIMEOUT_MS = 12000;
 const WRITE_TIMEOUT_MS = 45000;
 const PASS_TIMEOUT_MS = 120000;
+const RETRY_REFUSED_MS = 5 * 60000;
+const KEY_KNOWN_MS = 20 * 3600 * 1000; // the server remembers upload keys for a day
 const SETTLE_AFTER_MS = 60000; // longer than WRITE_TIMEOUT_MS: a slow request may still finish on the server
 const CACHED_LISTS = ['/customers', '/items', '/suppliers', '/settings', '/supplier-commissions'];
 
@@ -37,12 +45,16 @@ const clean = (value) => Number(value.toFixed(6)); // removes float noise such a
 const isNumeric = (value) => value !== null && value !== '' && typeof value !== 'boolean' && Number.isFinite(Number(value));
 const md5 = (data) => crypto.createHash('md5').update(JSON.stringify(data)).digest('hex');
 const isPrinted = (row) => row.bill_printed === 'Y';
+const sameLine = (a, b) => ['customer_code', 'supplier_code', 'item_code'].every(f => up(a[f]) === up(b[f]))
+    && Math.abs(num(a.weight) - num(b.weight)) < 0.001 && Math.abs(num(a.price_per_kg) - num(b.price_per_kg)) < 0.006 && Number(a.packs) === Number(b.packs);
+/** The request did not even leave this computer */
+const NEVER_SENT = /ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED|NETWORK_ACCESS_DENIED)|ENOTFOUND|ECONNREFUSED/;
 
 class HttpError extends Error {
     constructor(status, message, extra = {}) { super(message); this.status = status; this.body = { message, error: message, ...extra }; }
 }
 class OfflineError extends HttpError {
-    constructor() { super(503, 'No connection to the server. Please check the internet connection.'); }
+    constructor(neverSent = false) { super(503, 'No connection to the server. Please check the internet connection.'); this.neverSent = neverSent; }
 }
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -56,6 +68,9 @@ class LocalApi {
         this.chain = Promise.resolve();
         this.lastSettle = 0;
         this.refreshing = false;
+        this.gone = new Map();          // hosted ids deleted here a moment ago -> time
+        this.syncWaiting = false;
+        this.lastSync = 0;
     }
 
     // ---------------------------------------------------------------- requests
@@ -123,7 +138,7 @@ class LocalApi {
             text = await response.text();
         } catch (error) {
             this.log.warn(`No answer: ${method} ${path}: ${error.message}`);
-            throw new OfflineError();
+            throw new OfflineError(NEVER_SENT.test(`${error.message} ${error.cause?.code || ''}`));
         }
         let parsed = null;
         try { parsed = JSON.parse(text); } catch { /* an HTML error page of the web host */ }
@@ -305,12 +320,12 @@ class LocalApi {
 
     /** A SQLite record in the shape the server sends its records in */
     toSale(row, user) {
-        const { upload_key, sent, sent_at, sent_after_id, sent_by, station, credit_set, ...fields } = row;
+        const { upload_key, sent, sent_at, sent_after_id, sent_by, station, credit_set, hosted_id, hosted_by, synced_at, retry_at, ...fields } = row;
         const sale = {
             ...fields,
             breakdown_history: JSON.parse(row.breakdown_history || '[]'),
             pack_due: 0, CustomerPackCost: 0, CustomerPackLabour: 0, SupplierPackCost: 0, SupplierWeight: row.weight,
-            supplier_bill_printed: null, supplier_bill_no: null, loan_amount: null, loan_taken: null,
+            loan_amount: null, loan_taken: null,
         };
         // The server sends decimal columns as text ("100.00"): do the same, so equal prices compare equal
         const sample = user && this.hostedRows(user).values().next().value;
@@ -340,11 +355,15 @@ class LocalApi {
         return { local, hosted: [...hosted] };
     }
 
-    /** A line whose last sending got no clear answer may already be on the server: find out before changing it */
-    async makeEditable(req, rows) {
+    /**
+     * A line that is being sent, or whose last sending got no clear answer, may already be on the server: find out
+     * before changing it. A held line can be edited meanwhile: the difference is sent when the answer is known.
+     */
+    async makeEditable(req, rows, { deleting = false } = {}) {
         if (!rows.some(r => r.sent)) return;
-        await this.exclusive(() => this.settle(req)).catch(() => { });
-        if (rows.some(r => this.row(r.id)?.sent === 1)) {
+        const found = this.exclusive(async () => { await this.syncHeld(req); await this.settle(req); }).catch(() => { });
+        await Promise.race([found, new Promise(resolve => setTimeout(resolve, 8000).unref())]);
+        if (rows.map(r => this.row(r.id)).some(r => r?.sent === 1 && (deleting || r.bill_printed !== 'N'))) {
             throw new HttpError(423, 'මෙම බිල සර්වරයට යවමින් පවතී. විනාඩියකින් නැවත උත්සාහ කරන්න. / This bill is still being sent to the server. Please try again in a minute.');
         }
     }
@@ -385,6 +404,7 @@ class LocalApi {
                     weight: clean(open.weight + weight), packs: open.packs + packs, total: 0, SupplierTotal: 0, profit: 0,
                     breakdown_history: JSON.stringify([...JSON.parse(open.breakdown_history || '[]'), entry]),
                 });
+                this.queueEdit(open.id);
                 return this.row(open.id);
             }
         }
@@ -470,34 +490,81 @@ class LocalApi {
         this.writeCache(`sales:${user.user_id}`, rows);
     }
 
-    withoutTypedElsewhere(user, sales) {
+    /** Hosted records that are not listed as such: the twins of SQLite lines, lines deleted here, and a bill being typed elsewhere */
+    hiddenIds(user) {
         const hidden = this.typedElsewhere(user);
+        for (const row of this.db.all('SELECT hosted_id FROM sales WHERE hosted_id IS NOT NULL')) hidden.add(row.hosted_id);
+        for (const job of this.db.all("SELECT ids FROM outbox WHERE method = 'DELETE'")) JSON.parse(job.ids || '[]').forEach(id => hidden.add(id));
+        for (const [id, at] of this.gone) if (Date.now() - at < 60000) hidden.add(id); else this.gone.delete(id);
+        return hidden;
+    }
+
+    visibleHosted(user, sales) {
+        const hidden = this.hiddenIds(user);
         return hidden.size ? sales.filter(s => !hidden.has(s.id)) : sales;
+    }
+
+    /** The server's list was read (asked for at `since`): what changed there is changed in the held lines here */
+    followHosted(user, since) {
+        const waiting = new Set(this.db.all('SELECT ids FROM outbox').flatMap(job => JSON.parse(job.ids || '[]')));
+        const hosted = this.hostedRows(user);
+        this.db.transaction(() => {
+            for (const row of this.db.all('SELECT * FROM sales WHERE hosted_id IS NOT NULL')) {
+                if (user.role === 'User' && row.hosted_by !== user.user_id) continue; // not in this login's list
+                if (row.synced_at >= since || waiting.has(row.hosted_id)) continue;
+                const sale = hosted.get(row.hosted_id);
+                if (!sale || isPrinted(sale)) this.removeHeld(row, { keepCopy: !sale });
+                else this.takeOver(row, sale);
+            }
+        });
+    }
+
+    removeHeld(row, { keepCopy }) {
+        if (keepCopy) this.db.run('INSERT INTO removed(line, at) VALUES (?, ?)', JSON.stringify(row), Date.now());
+        this.db.run('INSERT OR REPLACE INTO moved(local_id, hosted_id, at, station) VALUES (?, ?, ?, ?)', row.id, row.hosted_id, Date.now(), row.station);
+        this.db.run('DELETE FROM sales WHERE id = ?', row.id);
+    }
+
+    /** Gives a held line the values of its hosted record, when they differ */
+    takeOver(row, sale) {
+        const values = {
+            customer_code: sale.customer_code, customer_name: sale.customer_name ?? null, supplier_code: sale.supplier_code, item_code: sale.item_code, item_name: sale.item_name,
+            weight: num(sale.weight), price_per_kg: num(sale.price_per_kg), packs: Number(sale.packs) || 0, given_amount: sale.given_amount === null || sale.given_amount === undefined ? null : num(sale.given_amount),
+            credit_transaction: sale.credit_transaction ?? row.credit_transaction, supplier_bill_printed: sale.supplier_bill_printed ?? null, supplier_bill_no: sale.supplier_bill_no ?? null,
+        };
+        const same = (a, b) => (typeof b === 'number' && a !== null ? Math.abs(a - b) < 0.001 : (a ?? null) === b);
+        const changes = Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== undefined && !same(row[name], value)));
+        if (!Object.keys(changes).length) return;
+        this.updateRow(row.id, { ...changes, ...this.amounts({ ...row, ...changes }) });
     }
 
     async salesList(req) {
         const user = this.user(req);
         this.refreshListsInBackground(req);
         this.settleInBackground(req);
+        this.syncInBackground(req);
+        const since = Date.now();
         const local = () => this.rows(user).map(r => this.toSale(r, user));
         let answer;
         try {
             answer = await this.send(req, { search: req.search, timeout: 60000 });
         } catch (error) {
             // No internet: the last known hosted list and this computer's records
-            return json({ sales: [...this.withoutTypedElsewhere(user, [...this.hostedRows(user).values()]), ...local()], as_of: null, offline: true });
+            return json({ sales: [...this.visibleHosted(user, [...this.hostedRows(user).values()]), ...local()], as_of: null, offline: true });
         }
         if (!answer.ok) return json(answer.data, answer.status);
         const sales = answer.data.sales || answer.data.data || (Array.isArray(answer.data) ? answer.data : []);
         this.setHostedRows(user, sales);
-        return json({ sales: [...this.withoutTypedElsewhere(user, sales), ...local()], as_of: answer.data.as_of ?? null });
+        this.followHosted(user, since);
+        return json({ sales: [...this.visibleHosted(user, sales), ...local()], as_of: answer.data.as_of ?? null });
     }
 
     async salesChanges(req) {
         const user = this.user(req);
         this.refreshListsInBackground(req);
         this.settleInBackground(req);
-        this.flushOutbox(req);
+        this.syncInBackground(req);
+        const since = Date.now();
         const answer = await this.send(req, { search: req.search, timeout: READ_TIMEOUT_MS });
         if (!answer.ok) return json(answer.data, answer.status);
         const { ids, changed } = answer.data;
@@ -507,13 +574,14 @@ class LocalApi {
         const open = new Set(ids);
         for (const id of next.keys()) if (!open.has(id)) next.delete(id);
         if (next.size !== known.size || changed.some(s => JSON.stringify(known.get(s.id)) !== JSON.stringify(s))) this.setHostedRows(user, [...next.values()]);
+        this.followHosted(user, since);
 
         const local = this.rows(user).map(r => this.toSale(r, user));
-        const hidden = this.typedElsewhere(user);
+        const hidden = this.hiddenIds(user);
         return json({
             ...answer.data,
             ids: [...ids.filter(id => !hidden.has(id)), ...local.map(s => s.id)],
-            changed: [...this.withoutTypedElsewhere(user, changed), ...local],
+            changed: [...changed.filter(sale => !hidden.has(sale.id)), ...local],
         });
     }
 
@@ -521,7 +589,7 @@ class LocalApi {
         const user = this.user(req);
         const answer = await this.send(req, { timeout: 60000 });
         if (!answer.ok) return json(answer.data, answer.status);
-        const sales = [...this.rows(user).map(r => this.toSale(r, user)).reverse(), ...answer.data.sales];
+        const sales = [...this.rows(user).map(r => this.toSale(r, user)).reverse(), ...this.visibleHosted(user, answer.data.sales)];
         return json({ ...answer.data, sales, count: sales.length });
     }
 
@@ -541,22 +609,29 @@ class LocalApi {
             return this.changeHosted(req, hosted[0], action);
         }
         const user = this.user(req);
-        await this.makeEditable(req, local);
+        await this.makeEditable(req, local, { deleting: req.method === 'DELETE' });
         const row = this.row(id);
         if (!row) return this.changeOne(req, id, action); // it turned out to be on the server already
 
         if (req.method === 'DELETE') {
-            this.db.run('DELETE FROM sales WHERE id = ?', id);
+            this.db.transaction(() => {
+                this.db.run('DELETE FROM sales WHERE id = ?', id);
+                if (row.hosted_id) this.addToOutbox('DELETE', `/sales/${row.hosted_id}`, null, [row.hosted_id]);
+            });
+            this.flushOutbox(req);
             return json({ success: true, message: 'Sales record deleted successfully.' });
         }
         const data = this.body(req);
         if (action === '/given-amount') {
             if (!isNumeric(data.given_amount) || Number(data.given_amount) < 0) throw new HttpError(422, 'The given amount field must be a number.');
             this.updateRow(id, { given_amount: Number(data.given_amount), credit_transaction: data.credit_transaction === 'Y' ? 'Y' : 'N', credit_set: 1 });
+            if (row.hosted_id) this.queueGivenAmount(this.row(id));
+            this.flushOutbox(req);
             return json({ status: 'success', message: 'Given amount and credit status updated successfully', sale: this.toSale(this.row(id), user) });
         }
         if (action === '/update-supplier') {
             this.moveRows([row], data.supplier_code, data.customer_code);
+            this.flushOutbox(req);
             return json({ message: 'Record updated successfully', data: this.toSale(this.row(id), user) });
         }
         return this.editLocal(req, row, data, user);
@@ -569,7 +644,9 @@ class LocalApi {
         for (const field of ['weight', 'price_per_kg', 'packs']) if (Number(line[field]) < 0) throw new HttpError(422, `The ${field.replace(/_/g, ' ')} field must be at least 0.`);
 
         const price = Number(line.price_per_kg);
+        const withRelated = line.update_related_price === true;
         const sameGroup = (s) => up(s.customer_code) === up(line.customer_code) && up(s.item_code) === up(line.item_code) && up(s.supplier_code) === up(line.supplier_code);
+        let changedThere = false; // the change goes to the hosted database with the edit of a held line
         this.db.transaction(() => {
             const weight = Number(line.weight);
             this.updateRow(row.id, {
@@ -579,13 +656,17 @@ class LocalApi {
                 given_amount: isNumeric(line.given_amount) ? Number(line.given_amount) : row.given_amount,
                 bill_printed: line.bill_printed === 'N' ? 'N' : row.bill_printed, updated: 'Y',
             });
-            if (line.update_related_price === true) this.priceRelated(line, price, user, row.id);
+            const related = withRelated ? this.priceRelated(line, price, user, row.id) : [];
+            // One edit is enough: the server gives the price to the related lines itself
+            const held = [row.id, ...related].map(id => this.row(id)).filter(r => r.hosted_id);
+            if (held.length) changedThere = this.queueEdit(held[0].id, { withRelated, ids: held.map(r => r.hosted_id) });
         });
+        this.flushOutbox(req);
 
-        if (line.update_related_price !== true) return json({ success: true, sales: [this.toSale(this.row(row.id), user)] });
-        // The price also goes to this customer's unprinted lines of the item that are in the hosted database
+        if (!withRelated) return json({ success: true, sales: [this.toSale(this.row(row.id), user)] });
+        // The price also goes to this customer's unprinted lines of the item that are only in the hosted database
         let hostedSales = [];
-        const related = [...this.hostedRows(user).values()].find(s => !isPrinted(s) && sameGroup(s));
+        const related = changedThere ? null : this.visibleHosted(user, [...this.hostedRows(user).values()]).find(s => !isPrinted(s) && sameGroup(s));
         if (related) {
             const answer = await this.send(req, {
                 method: 'PUT', path: `/sales/${related.id}`,
@@ -627,6 +708,12 @@ class LocalApi {
             const supplier_code = supplierCode ? up(supplierCode) : row.supplier_code;
             this.updateRow(row.id, { supplier_code, ...(customerCode && { customer_code: up(customerCode) }), ...this.amounts({ ...row, supplier_code }) });
         }
+        const ids = rows.map(r => r.hosted_id).filter(Boolean);
+        if (ids.length) {
+            this.addToOutbox('PUT', '/sales/bulk-update-supplier', {
+                transaction_ids: ids, ...(supplierCode && { supplier_code: up(supplierCode) }), ...(customerCode && { customer_code: up(customerCode) }),
+            }, ids);
+        }
     }
 
     async bulkUpdate(req, idField) {
@@ -644,6 +731,7 @@ class LocalApi {
             if (!answer.ok) return json(answer.data, answer.status);
         }
         this.db.transaction(() => this.moveRows(local, data.supplier_code, data.customer_code));
+        this.flushOutbox(req);
         const sales = [...(answer?.data.sales || []), ...local.map(r => this.toSale(this.row(r.id), user))];
         const count = local.length + (answer?.data.updated_count ?? answer?.data.sales?.length ?? 0);
         return json({ success: true, sales, updated_count: count, message: `${count} records updated successfully` });
@@ -655,7 +743,7 @@ class LocalApi {
         return json(answer.data, answer.status);
     }
 
-    /** F5: the bill goes to the unprinted list. SQLite records stay in SQLite. */
+    /** F5: the bill goes to the unprinted list. Its SQLite lines stay there and are also saved in the hosted database. */
     async hold(req) {
         const user = this.user(req);
         const data = this.body(req);
@@ -665,7 +753,13 @@ class LocalApi {
             const answer = await this.send(req, { data: { ...data, ...(!all && { sales_ids: hosted }) } });
             if (!answer.ok) return json(answer.data, answer.status);
         }
-        this.db.transaction(() => local.filter(r => r.Processed === 'N').forEach(r => this.updateRow(r.id, { Processed: 'Y', bill_printed: r.bill_printed || 'N' })));
+        this.db.transaction(() => {
+            const open = local.filter(r => r.Processed === 'N');
+            open.forEach(r => this.updateRow(r.id, { Processed: 'Y', bill_printed: r.bill_printed || 'N' }));
+            const ids = open.map(r => r.hosted_id).filter(Boolean);
+            if (ids.length) this.addToOutbox('POST', '/sales/mark-all-processed', { sales_ids: ids }, ids);
+        });
+        this.syncNow(req); // in the background: F5 does not wait for the internet
         return json({ success: true, message: 'The bill was moved to the unprinted list.' });
     }
 
@@ -700,11 +794,15 @@ class LocalApi {
         const known = this.hostedRows(user);
         this.setHostedRows(user, [...new Map([...known, ...pairs.map(({ sale }) => [sale.id, { ...sale, ...printed }])]).values()]);
         this.db.transaction(() => pairs.forEach(({ row, sale }) => {
+            const now = this.row(row.id);
             this.db.run('INSERT OR REPLACE INTO moved(local_id, hosted_id, at, station) VALUES (?, ?, ?, ?)', row.id, sale.id, Date.now(), row.station);
             this.db.run('DELETE FROM sales WHERE id = ?', row.id);
+            // Edited here while it was on its way
+            if (now && !sameLine(now, row)) this.addToOutbox('PUT', `/sales/${sale.id}`, this.toEdit(now, { bill_printed: null }), [sale.id]);
+            if (row.hosted_id) return; // was there already, with all its changes
             if (Math.abs(num(sale.weight) - row.weight) > 0.001) this.log.warn(`Sale ${sale.id}: weight ${sale.weight} on the server, ${row.weight} here`);
             // Not part of a new line on the server, so they follow separately
-            if (row.credit_set) this.addToOutbox('PUT', `/sales/${sale.id}/given-amount`, { given_amount: row.given_amount, credit_transaction: row.credit_transaction });
+            if (row.credit_set) this.addToOutbox('PUT', `/sales/${sale.id}/given-amount`, { given_amount: row.given_amount, credit_transaction: row.credit_transaction }, [sale.id]);
         }));
         this.flushOutbox(req);
     }
@@ -762,34 +860,41 @@ class LocalApi {
             if (!local.length && !hosted.length) throw new HttpError(400, 'No sales IDs provided.', { status: 'error' });
             const { lines, ...rest } = data;
             const print = (extra) => this.send(req, { data: { ...rest, ...extra } });
+            const held = local.filter(r => r.hosted_id);
+            const fresh = local.filter(r => !r.hosted_id);
+            await this.sendChangesOf(req, [...hosted, ...held.map(r => r.hosted_id)]);
+            const there = [...new Set([...hosted, ...held.map(r => r.hosted_id)])];
+            const heldPairs = held.map(row => ({ row, sale: { ...this.toSale(row, user), ...this.hostedRows(user).get(row.hosted_id), id: row.hosted_id } }));
+            const printed = () => ({ bill_printed: 'Y', Processed: 'Y', bill_no: String(answer.data.bill_no) });
 
             let answer;
             let pairs = [];
-            if (!local.length) {
-                answer = await print({ sales_ids: hosted });
+            if (!fresh.length) {
+                answer = await print({ sales_ids: there });
             } else {
                 await this.ensureList(req, '/items', 30000); // bag weights must be the server's current ones
                 // Usual case: lines saved and bill printed in one request
-                let separately = local.length > LINES_PER_REQUEST;
+                let separately = fresh.length > LINES_PER_REQUEST;
                 if (!separately) {
-                    this.markSent(local, user);
-                    answer = await print({ sales_ids: hosted, lines: local.map(r => this.toUploadLine(r)) });
-                    if (this.nothingSaved(answer)) this.markNotSent(local);
-                    pairs = this.pair(local, answer.data.results || []);
+                    this.markSent(fresh, user);
+                    answer = await print({ sales_ids: there, lines: fresh.map(r => this.toUploadLine(r)) });
+                    if (this.nothingSaved(answer)) this.markNotSent(fresh);
+                    pairs = this.pair(fresh, answer.data.results || []);
                     // A server version that does not know `lines` ignores them
                     separately = (answer.status === 400 || (answer.ok && answer.data.status === 'success')) && !answer.data.results;
                     if (answer.ok && answer.data.status === 'lines_failed') {
-                        this.markNotSent(local.filter(r => !pairs.some(p => p.row.id === r.id)));
+                        this.markNotSent(fresh.filter(r => !pairs.some(p => p.row.id === r.id)));
                         await this.takeBack(req, pairs);
                     }
                 }
                 if (separately) {
-                    pairs = await this.upload(req, local, user);
-                    answer = await print({ sales_ids: [...hosted, ...pairs.map(p => p.sale.id)] });
+                    pairs = await this.upload(req, fresh, user);
+                    answer = await print({ sales_ids: [...there, ...pairs.map(p => p.sale.id)] });
                     if (!answer.ok && this.nothingSaved(answer)) await this.takeBack(req, pairs);
                 }
-                if (answer.ok && answer.data.status === 'success') this.finishMove(req, pairs, { bill_printed: 'Y', Processed: 'Y', bill_no: String(answer.data.bill_no) });
             }
+            pairs = [...heldPairs, ...pairs];
+            if (answer.ok && answer.data.status === 'success') this.finishMove(req, pairs, printed());
 
             const saleOf = new Map(pairs.map(p => [p.row.id, p.sale]));
             if (results) {
@@ -803,27 +908,145 @@ class LocalApi {
         });
     }
 
-    /** A supplier bill gets its number from the server, so its SQLite lines move to the hosted database first */
+    /**
+     * A supplier bill gets its number from the server, so lines that are only in SQLite are saved there first.
+     * Their customer bills are not printed yet: they also stay in SQLite, now with the supplier bill's number.
+     */
     printSupplierBill(req) {
         return this.exclusive(async () => {
             const user = this.user(req);
             const data = this.body(req);
             const { local, hosted } = this.split(data.transaction_ids);
+            const held = local.filter(r => r.hosted_id);
+            const fresh = local.filter(r => !r.hosted_id);
+            const there = [...hosted, ...held.map(r => r.hosted_id)];
+            await this.sendChangesOf(req, there);
             let pairs = [];
-            if (local.length) {
+            if (fresh.length) {
                 await this.ensureList(req, '/items', 30000);
-                pairs = await this.upload(req, local, user);
+                pairs = await this.upload(req, fresh, user);
             }
-            const answer = await this.send(req, { data: { ...data, transaction_ids: [...new Set([...hosted, ...pairs.map(p => p.sale.id)])] } });
+            const answer = await this.send(req, { data: { ...data, transaction_ids: [...new Set([...there, ...pairs.map(p => p.sale.id)])] } });
             if (answer.ok && answer.data.new_bill_no) {
-                const held = pairs.filter(p => p.row.Processed === 'Y').map(p => p.sale.id);
-                if (held.length) this.addToOutbox('POST', '/sales/mark-all-processed', { sales_ids: held }); // stays a held customer bill
-                this.finishMove(req, pairs, { supplier_bill_printed: 'Y', supplier_bill_no: answer.data.new_bill_no });
+                this.keepBoth(req, pairs, user);
+                this.db.transaction(() => local.filter(r => this.row(r.id)).forEach(r => this.updateRow(r.id, { supplier_bill_printed: 'Y', supplier_bill_no: answer.data.new_bill_no, synced_at: Date.now() })));
             } else if (pairs.length && !answer.ok) {
-                await this.takeBack(req, pairs); // the server undoes a supplier bill that failed
+                await this.takeBack(req, pairs.filter(p => p.row.bill_printed !== 'N')); // the server undoes a supplier bill that failed
+                this.keepBoth(req, pairs.filter(p => p.row.bill_printed === 'N'), user);
             }
             return json(answer.data, answer.status);
         });
+    }
+
+    // ---------------------------------------------------------------- held bills: the same lines in SQLite and in the hosted database
+
+    syncNow(req) {
+        if (this.syncWaiting) return;
+        this.syncWaiting = true;
+        this.lastSync = Date.now();
+        this.exclusive(async () => { this.syncWaiting = false; await this.syncHeld(req); }).catch(() => { });
+    }
+
+    /** With every refresh of the screens, at most every 10 seconds */
+    syncInBackground(req) {
+        this.flushOutbox(req);
+        if (Date.now() - this.lastSync > 10000 && this.db.get("SELECT 1 FROM sales WHERE bill_printed = 'N' AND hosted_id IS NULL")) this.syncNow(req);
+    }
+
+    /** Saves held lines that are only in SQLite in the hosted database as well. Each login saves its own, so the server knows whose they are. */
+    async syncHeld(req) {
+        const user = this.user(req);
+        const waiting = this.db.all("SELECT * FROM sales WHERE bill_printed = 'N' AND hosted_id IS NULL AND UniqueCode = ? ORDER BY id", user.user_id)
+            .filter(r => !(r.retry_at > Date.now()) && !(r.sent && Date.now() - r.sent_at > KEY_KNOWN_MS));
+        if (!waiting.length) return;
+        await this.ensureList(req, '/items', 30000);
+        // The server adds an unpriced line to an open one of the same item. One at a time, each closed before the next, keeps them apart.
+        const priced = waiting.filter(r => r.price_per_kg !== 0);
+        const batches = waiting.filter(r => r.price_per_kg === 0).map(r => [r]);
+        for (let i = 0; i < priced.length; i += LINES_PER_REQUEST) batches.push(priced.slice(i, i + LINES_PER_REQUEST));
+        for (const batch of batches) {
+            const rows = batch.map(r => this.row(r.id)).filter(r => r && !r.hosted_id);
+            if (!rows.length) continue;
+            this.markSent(rows, user);
+            let answer;
+            try {
+                answer = await this.send(req, { method: 'POST', path: '/sales/bulk-store', data: { lines: rows.map(r => this.toUploadLine(r)) } });
+            } catch (error) {
+                if (error.neverSent) this.markNotSent(rows);
+                throw error;
+            }
+            const later = (refused, reason) => {
+                this.markNotSent(refused);
+                refused.forEach(r => this.db.run('UPDATE sales SET retry_at = ? WHERE id = ?', Date.now() + RETRY_REFUSED_MS, r.id));
+                this.log.warn(`Held line(s) ${refused.map(r => r.id)} not saved on the server yet: ${reason}`);
+            };
+            if (!answer.ok) {
+                if (this.nothingSaved(answer) && answer.status !== 401) later(rows, answer.data.message || answer.status);
+                return;
+            }
+            const results = new Map((answer.data.results || []).map(r => [r.client_key, r]));
+            const refused = rows.filter(r => results.get(r.upload_key)?.ok === false);
+            if (refused.length) later(refused, results.get(refused[0].upload_key).error);
+            // Saved before, but deleted there since: a new line
+            this.markNotSent(rows.filter(r => results.get(r.upload_key)?.ok && !results.get(r.upload_key).sale), { newKey: true });
+            this.keepBoth(req, this.pair(rows, [...results.values()]), user);
+            await this.flushOutbox(req);
+            if (rows[0].price_per_kg === 0 && this.db.get('SELECT 1 FROM outbox')) return;
+        }
+    }
+
+    /** These SQLite lines now also exist in the hosted database. pairs: [{row, sale}] */
+    keepBoth(req, pairs, user) {
+        this.finishMove(req, pairs.filter(({ sale }) => isPrinted(sale))); // printed there meanwhile
+        this.db.transaction(() => {
+            const close = [];
+            for (const { row, sale } of pairs.filter(p => !isPrinted(p.sale))) {
+                const now = this.row(row.id);
+                if (!now) continue;
+                // An unpriced line can have been added to an older record there, which then has the weight of both
+                const added = now.price_per_kg === 0 && !(sale.id > now.sent_after_id);
+                const other = this.db.get('SELECT * FROM sales WHERE hosted_id = ? AND id <> ?', sale.id, row.id);
+                if (other) {
+                    this.takeOver(other, sale);
+                    this.removeHeld({ ...now, hosted_id: sale.id }, { keepCopy: false });
+                    continue;
+                }
+                this.db.run('UPDATE sales SET hosted_id = ?, hosted_by = ?, synced_at = ?, retry_at = NULL, sent = 0, sent_at = NULL, sent_after_id = NULL, sent_by = NULL WHERE id = ?',
+                    sale.id, user.user_id, Date.now(), row.id);
+                if (added) this.takeOver(now, sale);
+                else if (!sameLine(now, sale)) this.queueEdit(row.id); // edited here while it was on its way
+                if (now.credit_set) this.queueGivenAmount(this.row(row.id));
+                if (now.Processed === 'Y' || now.price_per_kg === 0) close.push(sale.id);
+            }
+            if (close.length) this.addToOutbox('POST', '/sales/mark-all-processed', { sales_ids: close }, close);
+        });
+        this.flushOutbox(req);
+    }
+
+    toEdit(row, extra = {}) {
+        return {
+            customer_code: row.customer_code, customer_name: row.customer_name, supplier_code: row.supplier_code, item_code: row.item_code, item_name: row.item_name,
+            weight: row.weight, price_per_kg: row.price_per_kg, packs: row.packs, total: row.total, given_amount: row.given_amount, bill_printed: 'N', ...extra,
+        };
+    }
+
+    /** The present values of a held line go to its hosted record. ids: every hosted record this changes */
+    queueEdit(id, { withRelated = false, ids } = {}) {
+        const row = this.row(id);
+        if (!row.hosted_id) return false;
+        this.addToOutbox('PUT', `/sales/${row.hosted_id}`, this.toEdit(row, { bill_printed: row.bill_printed, update_related_price: withRelated }), ids || [row.hosted_id]);
+        return true;
+    }
+
+    queueGivenAmount(row) {
+        this.addToOutbox('PUT', `/sales/${row.hosted_id}/given-amount`, { given_amount: row.given_amount, credit_transaction: row.credit_transaction }, [row.hosted_id]);
+    }
+
+    /** Before printing: the server must have every change of these records */
+    async sendChangesOf(req, ids) {
+        const waiting = () => this.db.all('SELECT ids FROM outbox').some(job => JSON.parse(job.ids || '[]').some(id => ids.includes(id)));
+        if (waiting()) await this.flushOutbox(req);
+        if (waiting()) throw new OfflineError();
     }
 
     settleInBackground(req) {
@@ -840,12 +1063,14 @@ class LocalApi {
     async settle(req) {
         const user = this.user(req);
         // Role "User" gets only its own records from the server, so it cannot judge the lines another login sent
-        const waiting = this.db.all('SELECT * FROM sales WHERE sent = 1 ORDER BY id').filter(r => user.role !== 'User' || r.sent_by === user.user_id);
+        // Held lines are simply sent again with the same key (syncHeld) as long as the server remembers it
+        const waiting = this.db.all('SELECT * FROM sales WHERE sent = 1 ORDER BY id').filter(r => (user.role !== 'User' || r.sent_by === user.user_id)
+            && !(r.bill_printed === 'N' && r.UniqueCode === user.user_id && Date.now() - r.sent_at < KEY_KNOWN_MS));
         if (!waiting.length) return;
         const answer = await this.send(req, { method: 'GET', path: '/sales', search: '', timeout: 30000 });
         if (!answer.ok) return;
         const sales = answer.data.sales || [];
-        const taken = new Set(this.db.all('SELECT hosted_id FROM moved').map(m => m.hosted_id));
+        const taken = new Set(this.db.all('SELECT hosted_id FROM moved UNION SELECT hosted_id FROM sales WHERE hosted_id IS NOT NULL').map(m => m.hosted_id));
         for (const row of waiting) {
             const sale = sales.find(s => s.id > row.sent_after_id && !taken.has(s.id)
                 && up(s.customer_code) === up(row.customer_code) && up(s.supplier_code) === up(row.supplier_code) && up(s.item_code) === up(row.item_code)
@@ -858,15 +1083,30 @@ class LocalApi {
         }
     }
 
-    addToOutbox(method, path, body) { this.db.run('INSERT INTO outbox(method, path, body) VALUES (?, ?, ?)', method, path, JSON.stringify(body)); }
+    addToOutbox(method, path, body, ids = []) {
+        this.db.run('INSERT INTO outbox(method, path, body, ids) VALUES (?, ?, ?, ?)', method, path, JSON.stringify(body), JSON.stringify(ids));
+    }
 
+    /** Sends the waiting changes in order. Stops at the first one the server does not answer. */
     flushOutbox(req) {
         this.outboxRunning ??= (async () => {
-            for (const job of this.db.all('SELECT * FROM outbox ORDER BY id')) {
-                const answer = await this.send(req, { method: job.method, path: job.path, data: JSON.parse(job.body) });
-                if (answer.status === 401) break;
-                if (answer.ok || answer.status === 404 || answer.status === 422 || job.tries >= 50) this.db.run('DELETE FROM outbox WHERE id = ?', job.id);
-                else this.db.run('UPDATE outbox SET tries = tries + 1 WHERE id = ?', job.id);
+            for (let job; (job = this.db.get('SELECT * FROM outbox ORDER BY id LIMIT 1'));) {
+                const body = JSON.parse(job.body);
+                const answer = await this.send(req, { method: job.method, path: job.path, ...(body && { data: body }) });
+                const refused = [400, 404, 405, 422].includes(answer.status) || job.tries >= 10;
+                if (!answer.ok && !refused) {
+                    if (answer.status !== 401) this.db.run('UPDATE outbox SET tries = tries + 1 WHERE id = ?', job.id);
+                    break;
+                }
+                // A refused change is given up; the next refresh then brings the server's values here
+                if (!answer.ok) this.log.warn(`Change not accepted by the server: ${job.method} ${job.path} ${answer.status} ${answer.data.message || ''} ${job.body}`);
+                this.db.transaction(() => {
+                    this.db.run('DELETE FROM outbox WHERE id = ?', job.id);
+                    for (const id of JSON.parse(job.ids || '[]')) {
+                        this.db.run('UPDATE sales SET synced_at = ? WHERE hosted_id = ?', Date.now(), id);
+                        if (job.method === 'DELETE') this.gone.set(id, Date.now());
+                    }
+                });
             }
         })().catch(() => { }).finally(() => { this.outboxRunning = null; });
         return this.outboxRunning;
@@ -875,7 +1115,7 @@ class LocalApi {
     // ---------------------------------------------------------------- supplier bills: hosted + SQLite
 
     supplierLines(user, supplierCode) {
-        return this.allRows(user).filter(r => up(r.supplier_code) === up(supplierCode)).map(row => {
+        return this.allRows(user).filter(r => r.supplier_bill_printed !== 'Y' && up(r.supplier_code) === up(supplierCode)).map(row => {
             const sale = this.toSale(row, user);
             const line = Object.fromEntries(SUPPLIER_FIELDS.map(f => [f, sale[f] ?? null]));
             line.Date = new Date(row.created_at).toLocaleDateString('en-CA');
@@ -887,11 +1127,17 @@ class LocalApi {
         });
     }
 
+    /** Without the lines that are added from SQLite, and the ones deleted here */
+    visibleSupplierLines(details) {
+        const hidden = this.hiddenIds({ user_id: '', station: null });
+        return details.filter(d => !hidden.has(d.id));
+    }
+
     addSupplierSummary(summary, user) {
         const unprinted = [...(summary?.unprinted || [])];
         const listed = new Set(unprinted.map(s => up(s.supplier_code)));
         for (const row of this.allRows(user)) {
-            if (listed.has(up(row.supplier_code))) continue;
+            if (row.supplier_bill_printed === 'Y' || listed.has(up(row.supplier_code))) continue;
             listed.add(up(row.supplier_code));
             unprinted.push({ supplier_code: row.supplier_code });
         }
@@ -938,7 +1184,7 @@ class LocalApi {
         if (supplier) {
             const part = this.screenParts.get(billKey)?.data
                 || { details: [], profile: this.listOf('/suppliers').find(s => up(s.code) === up(supplier)) || null, loan: 0 };
-            add('bill', bill ? part : { ...part, details: [...(part.details || []), ...this.supplierLines(user, supplier)] });
+            add('bill', bill ? part : { ...part, details: [...this.visibleSupplierLines(part.details || []), ...this.supplierLines(user, supplier)] });
         }
         return json(out);
     }
@@ -952,27 +1198,35 @@ class LocalApi {
     async supplierDetails(req, supplierCode) {
         const user = this.user(req);
         const answer = await this.send(req, { timeout: READ_TIMEOUT_MS });
-        return json(answer.ok && Array.isArray(answer.data) ? [...answer.data, ...this.supplierLines(user, supplierCode)] : answer.data, answer.status);
+        return json(answer.ok && Array.isArray(answer.data) ? [...this.visibleSupplierLines(answer.data), ...this.supplierLines(user, supplierCode)] : answer.data, answer.status);
     }
 
     // ---------------------------------------------------------------- day process
 
     async processDay(req) {
-        const count = this.localCount();
+        // Held bills belong to this day: make sure the server has them and their last changes
+        await this.exclusive(async () => { await this.syncHeld(req); await this.flushOutbox(req); }).catch(() => { });
+        if (this.db.get('SELECT 1 FROM outbox')) throw new HttpError(503, 'Some changes are not saved on the server yet. Check the internet connection and try again.', { success: false });
+        const count = this.unsentCount();
         // The second computer asks its own cashier and then sends the request again
         if (count > 0 && req.station !== 'main' && !req.headers.get('x-day-confirmed')) throw new HttpError(409, 'Please confirm.', { success: false, unprinted: count });
         if (count > 0 && req.station === 'main' && !(await this.confirmDayProcess(count))) {
-            throw new HttpError(409, 'Day process cancelled: print the unprinted bills first.', { success: false });
+            throw new HttpError(409, 'Day process cancelled: hold (F5) or print the open bills first.', { success: false });
         }
         return this.exclusive(async () => {
-            await this.flushOutbox(req);
             const answer = await this.send(req, { data: this.body(req), timeout: PASS_TIMEOUT_MS });
-            if (answer.ok && answer.data.success) this.setHostedRows(this.user(req), []);
+            if (answer.ok && answer.data.success) {
+                this.setHostedRows(this.user(req), []);
+                // The held bills are in the history now
+                this.db.transaction(() => this.db.all('SELECT * FROM sales WHERE hosted_id IS NOT NULL').forEach(row => this.removeHeld(row, { keepCopy: true })));
+            }
             return json(answer.data, answer.status);
         });
     }
 
     localCount() { return this.db.get('SELECT count(*) AS n FROM sales').n; }
+    /** Lines that are only in SQLite */
+    unsentCount() { return this.db.get('SELECT count(*) AS n FROM sales WHERE hosted_id IS NULL').n + this.db.get('SELECT count(*) AS n FROM outbox').n; }
 }
 
 module.exports = { LocalApi };

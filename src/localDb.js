@@ -8,8 +8,13 @@ const LOCAL_ID_BASE = 9_000_000_000_000;
 
 // Columns added after version 1.0.0; older files get them when they are opened
 const NEW_COLUMNS = {
-    sales: { station: "TEXT NOT NULL DEFAULT 'main'", sent_by: 'TEXT' }, // the computer it was typed on; the login that sent it
+    sales: { station: "TEXT NOT NULL DEFAULT 'main'", sent_by: 'TEXT', // the computer it was typed on; the login that sent it
+        // Held bills are in both databases: the same line's id in MySQL, whose login saved it there, when both were last equal
+        hosted_id: 'INTEGER', hosted_by: 'TEXT', synced_at: 'INTEGER', retry_at: 'INTEGER',
+        supplier_bill_printed: 'TEXT', supplier_bill_no: 'TEXT',
+    },
     moved: { station: 'TEXT' },
+    outbox: { ids: 'TEXT' }, // the hosted ids a waiting change is about
 };
 
 const SCHEMA = `
@@ -35,8 +40,10 @@ CREATE TABLE IF NOT EXISTS line_keys (client_key TEXT PRIMARY KEY, local_id INTE
 -- Lines that were moved to the hosted database: local id -> hosted id (no bill data stays here)
 CREATE TABLE IF NOT EXISTS moved (local_id INTEGER PRIMARY KEY, hosted_id INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_moved_hosted ON moved(hosted_id);
--- Small follow-up requests that are repeated until the server has them
+-- Changes the server does not have yet, sent one after the other in this order
 CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, method TEXT, path TEXT, body TEXT, tries INTEGER NOT NULL DEFAULT 0);
+-- Copies of held lines that were removed here because the server no longer has them (kept 60 days, just in case)
+CREATE TABLE IF NOT EXISTS removed (id INTEGER PRIMARY KEY AUTOINCREMENT, line TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS logins (token_hash TEXT PRIMARY KEY, user TEXT NOT NULL, at INTEGER NOT NULL);
 -- Copies of server lists (items, suppliers, ...) so entry keeps working while the internet is down
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, at INTEGER NOT NULL);
@@ -50,11 +57,12 @@ function openLocalDb(file) {
         const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
         for (const [name, type] of Object.entries(columns)) if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_sales_hosted ON sales(hosted_id)');
     if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name = 'sales'").get()) {
         db.prepare("INSERT INTO sqlite_sequence(name, seq) VALUES ('sales', ?)").run(LOCAL_ID_BASE);
     }
     const old = Date.now() - 60 * 24 * 3600 * 1000;
-    for (const table of ['line_keys', 'moved', 'logins']) db.prepare(`DELETE FROM ${table} WHERE at < ?`).run(old);
+    for (const table of ['line_keys', 'moved', 'logins', 'removed']) db.prepare(`DELETE FROM ${table} WHERE at < ?`).run(old);
 
     const statements = new Map();
     const prepare = (sql) => {

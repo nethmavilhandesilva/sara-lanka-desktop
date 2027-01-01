@@ -17,7 +17,7 @@ async function run({ file, origin, useApi, openLocalDb }) {
         const lists = { '/api/login': { token: 't', user }, '/api/items': [{ no: 'A', bag_real_price: 1 }], '/api/supplier-commissions': [], '/api/settings': { value: '2026-01-01' } };
         const fetch = async (url) => {
             const answer = lists[new URL(url).pathname];
-            if (!answer) throw new Error('offline');
+            if (!answer) throw new Error('net::ERR_INTERNET_DISCONNECTED');
             return new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
         };
         const api = new LocalApi({ db: openLocalDb(), backendUrl: 'https://smoke.invalid', fetch, log: console });

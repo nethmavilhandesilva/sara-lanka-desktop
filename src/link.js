@@ -31,7 +31,7 @@ function startShare({ code, getApi, hello, log, port = PORT }) {
             let answer;
             if (url.pathname === '/link/hello') answer = json(hello());
             else if (!api) answer = json({ message: 'The main computer is not set up yet.' }, 503);
-            else if (url.pathname === '/link/status') answer = json({ localCount: api.localCount() });
+            else if (url.pathname === '/link/status') answer = json({ localCount: api.localCount(), unsentCount: api.unsentCount() });
             else {
                 const chunks = [];
                 for await (const chunk of req) chunks.push(chunk);
@@ -112,7 +112,7 @@ class RemoteApi {
         const data = await answer.json();
         if (!data.unprinted) return json(data, 409);
         if (await this.confirmDayProcess(data.unprinted)) return send({ 'x-day-confirmed': '1' });
-        return json({ success: false, message: 'Day process cancelled: print the unprinted bills first.' }, 409);
+        return json({ success: false, message: 'Day process cancelled: hold (F5) or print the open bills first.' }, 409);
     }
 
     passThrough(req, path) { return this.send(`${path}${req.search || ''}`, { method: req.method, headers: this.headersOf(req) }); }
@@ -121,7 +121,7 @@ class RemoteApi {
         return Object.fromEntries(PASSED_HEADERS.map(name => [name, request.headers.get(name)]).filter(([, value]) => value));
     }
 
-    async localCount() { return JSON.parse((await this.request('/link/status', { timeout: 5000 })).body).localCount; }
+    async status() { return JSON.parse((await this.request('/link/status', { timeout: 5000 })).body); }
 
     async hello(host) {
         const { status, body } = await this.request('/link/hello', { host, timeout: 4000, agent: false });

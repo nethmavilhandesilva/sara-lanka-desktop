@@ -103,8 +103,8 @@ const backUp = (name) => {
 const confirmDayProcess = async (count) => {
     const { response } = await dialog.showMessageBox(window, {
         type: 'warning', title: APP_NAME, buttons: ['Cancel', 'Continue'], defaultId: 0, cancelId: 0, noLink: true,
-        message: `මුද්‍රණය නොකළ වාර්තා ${count} ක් මෙම පරිගණකයේ ඇත.`,
-        detail: `${count} unprinted bill line(s) are stored only on this computer.\nThey will NOT be part of this day's report and history. They stay here and go into the day on which their bill is printed.`,
+        message: `වාර්තා ${count} ක් තවම මෙම පරිගණකයේ පමණක් ඇත.`,
+        detail: `${count} bill line(s) are only on this computer: bills still being typed, or held bills the server did not take yet.\nThey will NOT be part of this day's report and history. Press F5 on open bills first, or continue and keep them for the next day.`,
     });
     return response === 1;
 };
@@ -179,8 +179,8 @@ const changeSharing = async ({ on }) => {
 const joinMainComputer = async ({ code, host }) => {
     if (String(code || '').replace(/[^a-z0-9]/gi, '').length !== 12) return jsonAnswer({ error: 'The code has 12 letters and numbers. It is shown on the main computer.' }, 422);
     // Bills typed here before would no longer be shown anywhere
-    const waiting = api instanceof LocalApi ? api.localCount() : 0;
-    if (waiting) return jsonAnswer({ error: `${waiting} unprinted line(s) are still on this computer. Print or delete them first.` }, 422);
+    const waiting = api instanceof LocalApi ? api.unsentCount() : 0;
+    if (waiting) return jsonAnswer({ error: `${waiting} line(s) are only on this computer. Hold (F5), print or delete them first.` }, 422);
     const station = config.station || `pc-${crypto.randomUUID()}`;
     const remote = new RemoteApi({ code, host: String(host || '').trim() || undefined, port: config.port || PORT, station, confirmDayProcess, log });
     const found = await remote.find();
@@ -263,10 +263,10 @@ const buildMenu = async () => {
                 {
                     label: 'Unprinted lines...',
                     click: async () => {
-                        const count = await Promise.resolve(api?.localCount() ?? 0).catch(() => null);
+                        const status = await Promise.resolve(!api ? { localCount: 0, unsentCount: 0 } : isSecond ? api.status() : { localCount: api.localCount(), unsentCount: api.unsentCount() }).catch(() => null);
                         dialog.showMessageBox(window, {
-                            type: 'info', title: APP_NAME, message: count === null ? 'The main computer does not answer.' : `${count} unprinted bill line(s) in SQLite`,
-                            detail: `${isSecond ? `Second computer. Main computer: ${config.mainHost}` : `Server: ${config.backendUrl || '-'}`}\nData folder: ${app.getPath('userData')}\nVersion: ${app.getVersion()}`,
+                            type: 'info', title: APP_NAME, message: status ? `${status.localCount} unprinted bill line(s) in SQLite` : 'The main computer does not answer.',
+                            detail: `${status ? `Not in the hosted database yet: ${status.unsentCount}\n` : ''}${isSecond ? `Second computer. Main computer: ${config.mainHost}` : `Server: ${config.backendUrl || '-'}`}\nData folder: ${app.getPath('userData')}\nVersion: ${app.getVersion()}`,
                         });
                     },
                 },
