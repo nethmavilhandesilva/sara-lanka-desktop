@@ -104,11 +104,11 @@ abstract class MasterList extends VBox implements Screen {
     }
 
     private void delete(JsonObject record, String question) {
-        if (!Ui.confirm(getScene().getWindow(), question)) {
+        if (!Ui.confirm(Ui.windowOf(this), question)) {
             return;
         }
         session.save(() -> session.request("DELETE", address + "/" + Json.id(record), null), answer -> {
-            showNote("✓ Deleted", true);
+            showNote("✓ " + Texts.tr("මකා දැමුවා."), true);
             read();
         }, problem -> showNote(problem.getMessage(), false));
     }

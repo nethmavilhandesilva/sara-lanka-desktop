@@ -18,17 +18,23 @@ import java.util.stream.Collectors;
 /** The list of printed or unprinted supplier bills. Each entry has a supplier_code and, when printed, a supplier_bill_no. */
 class SupplierList extends VBox {
 
-    private static final double WIDTH = 210;
+    private static final double WIDTH = 200;
+    private static final double SMALLEST_WIDTH = 130;
 
     private final TextField search = Ui.upperCase(new TextField());
     private final ListView<JsonObject> list = new ListView<>();
     private List<JsonObject> bills = List.of();
+    private String chosen = "";
     private Consumer<JsonObject> whenRightClicked = bill -> { };
 
-    /** @param title in Sinhala */
-    SupplierList(boolean printed, String title, Consumer<JsonObject> whenClicked) {
-        getStyleClass().addAll("bill-list", printed ? "printed-suppliers" : "unprinted-suppliers");
-        setMinWidth(WIDTH);
+    /**
+     * @param isDone printed or paid: shown in green, the others in amber
+     * @param title  in Sinhala
+     */
+    SupplierList(boolean isDone, String title, Consumer<JsonObject> whenClicked) {
+        getStyleClass().addAll("bill-list", isDone ? "printed-bills" : "unprinted-bills");
+        setMinWidth(SMALLEST_WIDTH);
+        setPrefWidth(WIDTH);
         setMaxWidth(WIDTH);
         search.setPromptText(Texts.tr("සෙවීම"));
         search.textProperty().addListener((property, before, text) -> show());
@@ -42,6 +48,10 @@ class SupplierList extends VBox {
                 protected void updateItem(JsonObject bill, boolean empty) {
                     super.updateItem(bill, empty);
                     setText(empty ? null : nameOf(bill));
+                    getStyleClass().remove("chosen-bill");
+                    if (!empty && nameOf(bill).equals(chosen)) {
+                        getStyleClass().add("chosen-bill");
+                    }
                 }
             };
             cell.setOnMouseClicked(event -> {
@@ -56,8 +66,17 @@ class SupplierList extends VBox {
     }
 
     private static String nameOf(JsonObject bill) {
-        String number = Json.textOrEmpty(bill, "supplier_bill_no");
-        return Json.textOrEmpty(bill, "supplier_code") + (number.isEmpty() ? "" : "-" + number);
+        return nameOf(Json.textOrEmpty(bill, "supplier_code"), Json.textOrEmpty(bill, "supplier_bill_no"));
+    }
+
+    private static String nameOf(String supplier, String number) {
+        return supplier + (number == null || number.isEmpty() ? "" : "-" + number);
+    }
+
+    /** Marks the bill that is on the screen; null for none. The number is null for an unprinted bill. */
+    void setChosen(String supplier, String number) {
+        chosen = supplier == null ? "" : nameOf(supplier, number);
+        list.refresh();
     }
 
     void setWhenRightClicked(Consumer<JsonObject> action) {

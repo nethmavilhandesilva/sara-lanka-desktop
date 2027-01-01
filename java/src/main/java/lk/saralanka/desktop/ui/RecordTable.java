@@ -32,10 +32,17 @@ class RecordTable extends TableView<JsonObject> {
     private static final double ROW_HEIGHT = 40;
     private static final double HEADER_HEIGHT = 46;
     private static final double TICK_WIDTH = 44;
+    /** The part of its width a column keeps on a narrow screen; numbers must never be cut. */
+    private static final double SMALLEST_TEXT = 0.5;
+    private static final double SMALLEST_NUMBER = 0.75;
     private static final String FULL_HEIGHT = "full-height";
+
+    private static final String MARKED = "marked-row";
 
     private final Set<Long> ticked = new LinkedHashSet<>();
     private final CheckBox tickAll = new CheckBox();
+    /** The record that is being changed, or null. */
+    private Long marked;
     private Consumer<JsonObject> whenClicked = record -> { };
     private Runnable whenRightClicked = () -> { };
 
@@ -60,7 +67,16 @@ class RecordTable extends TableView<JsonObject> {
     }
 
     private TableRow<JsonObject> row() {
-        TableRow<JsonObject> row = new TableRow<>();
+        TableRow<JsonObject> row = new TableRow<>() {
+            @Override
+            protected void updateItem(JsonObject record, boolean empty) {
+                super.updateItem(record, empty);
+                getStyleClass().remove(MARKED);
+                if (!empty && record != null && marked != null && Json.id(record) == marked) {
+                    getStyleClass().add(MARKED);
+                }
+            }
+        };
         row.setOnMouseClicked(event -> {
             if (row.isEmpty()) {
                 return;
@@ -79,16 +95,25 @@ class RecordTable extends TableView<JsonObject> {
     // ------------------------------------------------------------------ columns
 
     /** Adds a column that shows a field as it is. */
-    void addColumn(String title, double width, String field) {
-        addColumn(title, width, record -> Json.textOrEmpty(record, field));
+    TableColumn<JsonObject, String> addColumn(String title, double width, String field) {
+        return addColumn(title, width, record -> Json.textOrEmpty(record, field));
     }
 
-    void addColumn(String title, double width, Function<JsonObject, String> text) {
+    /** Adds a column with its texts at the right side, so numbers stand below each other. On a narrow screen other columns shrink first. */
+    void addNumberColumn(String title, double width, Function<JsonObject, String> text) {
+        TableColumn<JsonObject, String> column = addColumn(title, width, text);
+        column.setMinWidth(width * SMALLEST_NUMBER);
+        column.getStyleClass().add("number-column");
+    }
+
+    TableColumn<JsonObject, String> addColumn(String title, double width, Function<JsonObject, String> text) {
         TableColumn<JsonObject, String> column = new TableColumn<>(title);
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(text.apply(cell.getValue())));
         column.setPrefWidth(width);
+        column.setMinWidth(width * SMALLEST_TEXT);
         column.setSortable(false);
         getColumns().add(column);
+        return column;
     }
 
     /** Adds a column with a button or another control in every row. */
@@ -165,6 +190,12 @@ class RecordTable extends TableView<JsonObject> {
     private void tick(JsonObject record, boolean selected) {
         setTicked(Json.id(record), selected);
         tickAll.setSelected(!getItems().isEmpty() && getTicked().size() == getItems().size());
+    }
+
+    /** Marks the row of the record that is being changed; null marks none. */
+    void setMarked(Long id) {
+        marked = id;
+        refresh();
     }
 
     /** Ticks the record, or takes its tick away. */

@@ -3,6 +3,7 @@ package lk.saralanka.desktop.ui;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -13,9 +14,11 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
+import lk.saralanka.desktop.Texts;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -57,6 +60,11 @@ public final class Ui {
         return format("#,##0.##", value);
     }
 
+    /** For example 11.25 or 1,000.125: weights have up to three decimals. */
+    public static String weight(double value) {
+        return format("#,##0.###", value);
+    }
+
     /** For example 1234.5: for entry fields. */
     public static String plainNumber(double value) {
         return format("0.##", value);
@@ -81,6 +89,28 @@ public final class Ui {
         button.setMinWidth(Region.USE_PREF_SIZE);
         button.setOnAction(event -> action.run());
         return button;
+    }
+
+    /** A text that is cut with "..." when there is no room for it. */
+    public static Label shrinkingLabel(String... styleClasses) {
+        Label label = label("", styleClasses);
+        label.setMinWidth(0);
+        return label;
+    }
+
+    /** A field with its name above it. */
+    public static VBox named(String name, Node field) {
+        return named(label(name, "field-label"), field);
+    }
+
+    public static VBox named(Label name, Node field) {
+        return new VBox(2, name, field);
+    }
+
+    /** On a narrow screen the field may become as small as this. */
+    public static <T extends Region> T shrinking(T field, double smallest) {
+        field.setMinWidth(smallest);
+        return field;
     }
 
     /** Takes all free space between its neighbours. */
@@ -172,12 +202,33 @@ public final class Ui {
         node.setManaged(shown);
     }
 
+    /** The window of the screen; the main window when another screen was opened in the meantime. */
+    public static Window windowOf(Node screen) {
+        return screen.getScene() == null ? Window.getWindows().get(0) : screen.getScene().getWindow();
+    }
+
+    /** An empty label takes no space. */
+    public static void hideWhenEmpty(Label label) {
+        label.managedProperty().bind(label.textProperty().isNotEmpty());
+    }
+
     public static void message(Window owner, String text) {
-        alert(owner, Alert.AlertType.INFORMATION, text, ButtonType.OK).showAndWait();
+        alert(owner, Alert.AlertType.INFORMATION, text, okButton()).showAndWait();
     }
 
     public static boolean confirm(Window owner, String text) {
-        return alert(owner, Alert.AlertType.CONFIRMATION, text, ButtonType.OK, ButtonType.CANCEL).showAndWait().filter(ButtonType.OK::equals).isPresent();
+        ButtonType ok = okButton();
+        return alert(owner, Alert.AlertType.CONFIRMATION, text, ok, cancelButton()).showAndWait().filter(ok::equals).isPresent();
+    }
+
+    /** "OK" in the language of the screens. Enter presses it. */
+    public static ButtonType okButton() {
+        return new ButtonType(Texts.tr("හරි"), ButtonBar.ButtonData.OK_DONE);
+    }
+
+    /** "Cancel" in the language of the screens. Esc presses it. */
+    public static ButtonType cancelButton() {
+        return new ButtonType(Texts.tr("අවලංගු කරන්න"), ButtonBar.ButtonData.CANCEL_CLOSE);
     }
 
     private static Alert alert(Window owner, Alert.AlertType type, String text, ButtonType... buttons) {

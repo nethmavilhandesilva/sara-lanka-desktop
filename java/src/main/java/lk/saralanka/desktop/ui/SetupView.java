@@ -5,6 +5,7 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
 import lk.saralanka.desktop.Session;
+import lk.saralanka.desktop.Texts;
 import lk.saralanka.desktop.data.DataLock;
 import lk.saralanka.desktop.data.LinkCipher;
 import lk.saralanka.desktop.data.ServerClient;
@@ -39,12 +40,12 @@ public class SetupView extends FormPage {
     private final Joining joining;
     private final Runnable whenJoined;
     private final ToggleGroup choice = new ToggleGroup();
-    private final RadioButton other = new RadioButton("Another address");
+    private final RadioButton other = new RadioButton(Texts.tr("වෙනත් ලිපිනයක්"));
     private final TextField address = new TextField();
-    private final RadioButton second = new RadioButton("Second cashier: use the bills of the main computer");
+    private final RadioButton second = new RadioButton(Texts.tr("දෙවන අයකැමි: ප්‍රධාන පරිගණකයේ බිල්පත් භාවිතා කරන්න"));
     private final TextField code = new TextField();
     private final TextField host = new TextField();
-    private final Button button = Ui.button("Save and continue", this::save, "primary-button");
+    private final Button button = Ui.button(Texts.tr("සුරකින්න"), this::save, "primary-button");
 
     /**
      * @param current    the address in use, or an empty text
@@ -52,13 +53,14 @@ public class SetupView extends FormPage {
      * @param whenJoined called when this is the second computer and the main one was found
      */
     public SetupView(String current, Consumer<String> whenChosen, Joining joining, Runnable whenJoined) {
-        super("මෙම පරිගණකය සකසන්න / Set up this computer", "Choose the server your shop's website uses. Printed bills are saved in its database.");
+        super(Texts.tr("මෙම පරිගණකය සකසන්න"), Texts.tr("ඔබේ වෙළඳසැලේ වෙබ් අඩවිය භාවිතා කරන සේවාදායකය තෝරන්න. මුද්‍රණය කළ බිල්පත් එහි සුරැකේ."));
         this.whenChosen = whenChosen;
         this.joining = joining;
         this.whenJoined = whenJoined;
-        add(Ui.label("Main computer, or the only one", "form-label"));
+        add(Ui.label(Texts.tr("ප්‍රධාන හෝ එකම පරිගණකය"), "form-label"));
         SERVERS.forEach((name, url) -> {
             RadioButton server = new RadioButton(name + "\n" + url);
+            server.setMnemonicParsing(false); // "_" belongs to the address
             server.setUserData(url);
             server.setToggleGroup(choice);
             server.setSelected(url.equals(current));
@@ -72,10 +74,10 @@ public class SetupView extends FormPage {
             address.setText(current);
         }
         second.setToggleGroup(choice);
-        code.setPromptText("Code, for example ABCD-EFGH-JKMN");
-        host.setPromptText("Address of the main computer (only if it is not found)");
+        code.setPromptText(Texts.tr("කේතය, උදා:") + " ABCD-EFGH-JKMN");
+        host.setPromptText(Texts.tr("ප්‍රධාන පරිගණකයේ ලිපිනය (හමු නොවුණොත් පමණක්)"));
         code.focusedProperty().addListener((property, before, focused) -> second.setSelected(focused || second.isSelected()));
-        add(other, address, Ui.label("Second computer", "form-label"), second, code, host);
+        add(other, address, Ui.label(Texts.tr("දෙවන පරිගණකය"), "form-label"), second, code, host);
         addErrorBox();
         button.setDefaultButton(true);
         add(button);
@@ -83,7 +85,7 @@ public class SetupView extends FormPage {
 
     private void save() {
         if (choice.getSelectedToggle() == null) {
-            showError("Please choose one.");
+            showError(Texts.tr("කරුණාකර එකක් තෝරන්න."));
             return;
         }
         if (second.isSelected()) {
@@ -105,11 +107,11 @@ public class SetupView extends FormPage {
             if (status == 401) {
                 whenChosen.accept(url);
             } else {
-                showError("This address answers, but it is not the billing backend (status " + status + ").");
+                showError(Texts.tr("මෙම ලිපිනය බිල්පත් පද්ධතියේ සේවාදායකය නොවේ.") + " (" + status + ")");
             }
         }, error -> {
             button.setDisable(false);
-            showError("No answer from this address. " + error.getMessage());
+            showError(Texts.tr("මෙම ලිපිනයෙන් පිළිතුරක් නැත.") + " " + error.getMessage());
         });
     }
 
@@ -120,10 +122,10 @@ public class SetupView extends FormPage {
         }
         showError(null);
         button.setDisable(true);
-        button.setText("Looking for the main computer...");
+        button.setText(Texts.tr("ප්‍රධාන පරිගණකය සොයමින්..."));
         new Session(null).run(() -> Optional.ofNullable(joining.join(code.getText(), host.getText().trim())), problem -> {
             button.setDisable(false);
-            button.setText("Save and continue");
+            button.setText(Texts.tr("සුරකින්න"));
             if (problem.isPresent()) {
                 showError(problem.get());
             } else {
@@ -139,12 +141,12 @@ public class SetupView extends FormPage {
         try {
             URI parsed = new URI(url);
             if (parsed.getHost() == null) {
-                return "Please enter a full address, for example https://example.com/backend";
+                return Texts.tr("සම්පූර්ණ ලිපිනය ඇතුළත් කරන්න, උදා:") + " https://example.com/backend";
             }
             boolean safe = "https".equals(parsed.getScheme()) || THIS_COMPUTER.contains(parsed.getHost());
-            return safe ? null : "The address must start with https://";
+            return safe ? null : Texts.tr("ලිපිනය ආරම්භ විය යුත්තේ:") + " https://";
         } catch (URISyntaxException e) {
-            return "Please enter a full address, for example https://example.com/backend";
+            return Texts.tr("සම්පූර්ණ ලිපිනය ඇතුළත් කරන්න, උදා:") + " https://example.com/backend";
         }
     }
 }

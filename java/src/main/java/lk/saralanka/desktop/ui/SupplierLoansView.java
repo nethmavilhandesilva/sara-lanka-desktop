@@ -31,18 +31,20 @@ class SupplierLoansView extends HBox implements Screen {
 
     private static final Logger LOG = Logger.getLogger(SupplierLoansView.class.getName());
     private static final double PICTURE_SIZE = 60;
+    private static final double SMALLEST_PAGE = 700;
+    private static final double SMALLEST_ITEM = 80;
 
     private final Session session;
     private final BillPrinter printer;
-    private final SupplierList openBills = new SupplierList(true, "මුද්‍රණය කළ", this::open);
-    private final SupplierList paidBills = new SupplierList(false, "ණය ලබාගත්", this::open);
-    private final Label title = Ui.label("", "screen-title");
-    private final Label note = Ui.label("", "yellow-text");
+    private final SupplierList openBills = new SupplierList(false, "මුද්‍රණය කළ", this::open);
+    private final SupplierList paidBills = new SupplierList(true, "ණය ලබාගත්", this::open);
+    private final Label title = Ui.label("", "bill-number");
+    private final Label note = Ui.label("", "amber-text");
     private final Label payment = Ui.label("", "green-text");
     private final PersonPicture picture;
     private final RecordTable table = new RecordTable();
     private final RecordTable items = new RecordTable();
-    private final Button pay = Ui.button("Print Copy (F4)", this::pay, "print-button");
+    private final Button pay = Ui.button(Texts.tr("F4 ගෙවා මුද්‍රණය කරන්න"), this::pay, "print-button");
 
     private String supplier;
     private String billNo;
@@ -62,20 +64,25 @@ class SupplierLoansView extends HBox implements Screen {
         buildTables();
         paidBills.setWhenRightClicked(this::deletePayment);
         HBox head = new HBox(12, Ui.label(Texts.tr("සැපයුම්කරු ණය"), "screen-title"), Ui.spacer(),
-            Ui.button(Texts.tr("📊 ගොවි වාර්තාව").replace("📊 ", ""), showFarmerReport, "other-button"),
-            Ui.button(Texts.tr("ගොවි ණය වාර්තාව"), showPaymentsReport, "other-button"));
+            Ui.button(Texts.tr("📊 ගොවි වාර්තාව").replace("📊 ", ""), showFarmerReport),
+            Ui.button(Texts.tr("ගොවි ණය වාර්තාව"), showPaymentsReport));
         HBox bill = new HBox(14, title, note, Ui.spacer(), picture);
         head.setAlignment(Pos.CENTER_LEFT);
         bill.setAlignment(Pos.CENTER_LEFT);
         pay.setMaxWidth(Double.MAX_VALUE);
-        VBox page = new VBox(14, head, bill, table, items, payment, pay, Ui.label(Texts.tr("ණය ලබාගත්") + ": right click = delete", "white-text"));
+        VBox page = new VBox(14, head, bill, table, items, payment, Ui.label(Texts.tr("ණය ලබාගත්: ගෙවීමක් මැකීමට දකුණු ක්ලික් කරන්න"), "field-label"));
         page.getStyleClass().add("bill-form");
         ScrollPane middle = new ScrollPane(page);
         middle.setFitToWidth(true);
-        middle.getStyleClass().addAll("bill-page", "supplier-page");
-        HBox.setHgrow(middle, Priority.ALWAYS);
+        middle.getStyleClass().add("bill-page");
+        VBox.setVgrow(middle, Priority.ALWAYS);
+        VBox strip = new VBox(pay);
+        strip.getStyleClass().add("action-strip");
+        VBox center = new VBox(8, middle, strip);
+        center.setMinWidth(SMALLEST_PAGE);
+        HBox.setHgrow(center, Priority.ALWAYS);
         getStyleClass().add("billing");
-        getChildren().addAll(openBills, middle, paidBills);
+        getChildren().addAll(openBills, center, paidBills);
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.F4) {
                 pay();
@@ -88,18 +95,18 @@ class SupplierLoansView extends HBox implements Screen {
     private void buildTables() {
         table.addColumn(Texts.tr("බිල් අං:"), 70, "bill_no");
         table.addColumn(Texts.tr("ගනුදෙ"), 80, "customer_code");
-        table.addColumn(Texts.tr("අයිත"), 120, "item_name");
-        table.addColumn(Texts.tr("අසුරුම්"), 60, "packs");
-        table.addColumn(Texts.tr("බර"), 80, "weight");
-        table.addColumn(Texts.tr("ගනුදෙ මිල"), 80, "price_per_kg");
-        table.addColumn(Texts.tr("සැපයුම් මිල"), 80, "SupplierPricePerKg");
-        table.addColumn(Texts.tr("ගනුදෙ එක"), 100, line -> Ui.money(SupplierBill.grossOf(line)));
-        table.addColumn(Texts.tr("සැපයුම් එක"), 100, line -> Ui.money(Json.number(line, "SupplierTotal")));
-        table.addColumn(Texts.tr("කොමි"), 80, line -> Ui.money(SupplierBill.commissionOf(line)));
+        table.addColumn(Texts.tr("අයිත"), 120, "item_name").setMinWidth(SMALLEST_ITEM);
+        table.addNumberColumn(Texts.tr("අසුරුම්"), 60, line -> Json.textOrEmpty(line, "packs"));
+        table.addNumberColumn(Texts.tr("බර"), 80, line -> Ui.weight(Json.number(line, "weight")));
+        table.addNumberColumn(Texts.tr("ගනුදෙ මිල"), 80, line -> Ui.money(Json.number(line, "price_per_kg")));
+        table.addNumberColumn(Texts.tr("සැපයුම් මිල"), 80, line -> Ui.money(Json.number(line, "SupplierPricePerKg")));
+        table.addNumberColumn(Texts.tr("ගනුදෙ එක"), 100, line -> Ui.money(SupplierBill.grossOf(line)));
+        table.addNumberColumn(Texts.tr("සැපයුම් එක"), 100, line -> Ui.money(Json.number(line, "SupplierTotal")));
+        table.addNumberColumn(Texts.tr("කොමි"), 80, line -> Ui.money(SupplierBill.commissionOf(line)));
         table.setWhenClicked(this::changeCodes);
         items.addColumn(Texts.tr("අයිතමය නම"), 200, "item_name");
-        items.addColumn(Texts.tr("බර(kg)"), 120, item -> Ui.shortNumber(Json.number(item, "weight")));
-        items.addColumn(Texts.tr("මලු"), 100, item -> String.valueOf(Json.integer(item, "packs")));
+        items.addNumberColumn(Texts.tr("බර(kg)"), 120, item -> Ui.weight(Json.number(item, "weight")));
+        items.addNumberColumn(Texts.tr("මලු"), 100, item -> String.valueOf(Json.integer(item, "packs")));
     }
 
     // ------------------------------------------------------------------ data
@@ -129,6 +136,8 @@ class SupplierLoansView extends HBox implements Screen {
         supplier = code;
         billNo = number;
         title.setText(code + "   " + Texts.tr("බිල් අංකය:") + " " + number);
+        openBills.setChosen(code, number);
+        paidBills.setChosen(code, number);
         session.run(() -> read(code, number), bill -> {
             if (openedNow == opened) {
                 showBill(bill);
@@ -182,6 +191,8 @@ class SupplierLoansView extends HBox implements Screen {
         supplier = null;
         billNo = null;
         title.setText("");
+        openBills.setChosen(null, null);
+        paidBills.setChosen(null, null);
         showBill(new JsonObject());
     }
 
@@ -189,7 +200,7 @@ class SupplierLoansView extends HBox implements Screen {
 
     /** A click on a line changes its supplier or customer. */
     private void changeCodes(JsonObject line) {
-        new CodesDialog(getScene().getWindow(), List.of(line)).showAndWait().ifPresent(codes -> {
+        new CodesDialog(Ui.windowOf(this), List.of(line)).showAndWait().ifPresent(codes -> {
             JsonObject body = Json.merge(Json.object("supplier_code", Json.text(line, "supplier_code"), "customer_code", Json.text(line, "customer_code")), codes);
             session.save(() -> session.request("PUT", "/sales/" + Json.id(line) + "/update-supplier", body), answer -> {
                 open(supplier, billNo);
@@ -202,7 +213,7 @@ class SupplierLoansView extends HBox implements Screen {
         String code = Json.textOrEmpty(bill, "supplier_code");
         String number = Json.text(bill, "supplier_bill_no");
         String question = code + "  " + Texts.tr("බිල් අංකය:") + " " + number + "\n" + Texts.tr("මකා දැමීමට ඔබට විශ්වාසද?");
-        if (Ui.confirm(getScene().getWindow(), question)) {
+        if (Ui.confirm(Ui.windowOf(this), question)) {
             session.save(() -> session.request("POST", "/suppliers/delete-loan-record", Json.object("code", code, "bill_no", number)), answer -> {
                 close();
                 start();
@@ -216,7 +227,7 @@ class SupplierLoansView extends HBox implements Screen {
             return;
         }
         SupplierBill unpaid = bill(0);
-        new PaymentDialog(getScene().getWindow(), unpaid.getSupplierTotal()).showAndWait().ifPresent(details -> {
+        new PaymentDialog(Ui.windowOf(this), supplier + "   " + Texts.tr("බිල් අංකය:") + " " + billNo, unpaid.getSupplierTotal()).showAndWait().ifPresent(details -> {
             SupplierBill paid = bill(Json.number(details, "loan_amount"));
             List<Long> ids = lines.stream().map(Json::id).collect(Collectors.toList());
             JsonObject body = Json.merge(Json.object("code", supplier, "bill_no", billNo, "total_amount", unpaid.getSupplierTotal(), "transaction_ids", ids), details);
@@ -230,15 +241,15 @@ class SupplierLoansView extends HBox implements Screen {
                 start();
             }, problem -> {
                 pay.setDisable(false);
-                Ui.message(getScene().getWindow(), Texts.tr("දත්ත සුරැකීම අසාර්ථක විය.") + "\n" + problem.getMessage());
+                Ui.message(Ui.windowOf(this), Texts.tr("දත්ත සුරැකීම අසාර්ථක විය.") + "\n" + problem.getMessage());
             });
         });
     }
 
     private void print(SupplierBill bill, String number) {
-        String problem = printer.print(SupplierThermalBill.layOut(bill, number, false, SupplierThermalBill.WIDTH_3_INCH), getScene().getWindow());
+        String problem = printer.print(SupplierThermalBill.layOut(bill, number, false, SupplierThermalBill.WIDTH_3_INCH), Ui.windowOf(this));
         if (problem != null) {
-            Ui.message(getScene().getWindow(), problem);
+            Ui.message(Ui.windowOf(this), problem);
         }
     }
 

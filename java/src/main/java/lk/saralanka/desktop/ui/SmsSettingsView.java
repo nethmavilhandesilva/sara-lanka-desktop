@@ -11,11 +11,13 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import lk.saralanka.desktop.Session;
+import lk.saralanka.desktop.Shop;
 import lk.saralanka.desktop.Texts;
 import lk.saralanka.desktop.data.Json;
 
@@ -33,8 +35,8 @@ class SmsSettingsView extends VBox implements Screen {
     private final Label note = new Label();
 
     private final PasswordField token = new PasswordField();
-    private final TextField sender = Ui.field("text.lk හි අනුමත නම", FIELD_WIDTH);
-    private final TextField shopName = Ui.field("උදා: නිව්සර ලංකා", FIELD_WIDTH);
+    private final TextField sender = Ui.field(Texts.tr("text.lk හි අනුමත නම"), FIELD_WIDTH);
+    private final TextField shopName = Ui.field(Texts.tr("උදා:") + " " + Shop.name(), FIELD_WIDTH);
     private final ComboBox<Integer> monthlyDay = new ComboBox<>();
     private final TextField testPhone = Ui.field("0771234567", FIELD_WIDTH);
     private final CheckBox enabled = new CheckBox(Texts.tr("SMS ක්‍රියාත්මකයි"));
@@ -82,7 +84,7 @@ class SmsSettingsView extends VBox implements Screen {
         form.addRow(4, Ui.label(Texts.tr("පරීක්ෂණ SMS අංකය (අවශ්‍ය නම්)"), "form-label"), testPhone);
         Label info = FormPage.wrapped(Texts.tr("සුරකින විට විස්තර text.lk සමඟ පරීක්ෂා කෙරේ; වැරදි නම් සුරැකෙන්නේ නැත. "
             + "පරීක්ෂණ අංකයක් දුන්නොත් එයට පරීක්ෂණ SMS එකක් යවයි."), "form-label");
-        return new VBox(12, form, new HBox(20, enabled, entrySms, monthlySms), info, save);
+        return new VBox(12, form, new FlowPane(20, 8, enabled, entrySms, monthlySms), info, save);
     }
 
     private Node buildMonthly() {
@@ -96,16 +98,16 @@ class SmsSettingsView extends VBox implements Screen {
         recipients.setScrolling();
         recipients.addColumn(Texts.tr("ගනුදෙනුකරු"), 220, "name");
         recipients.addColumn(Texts.tr("දුරකථන"), 140, "phone");
-        recipients.addColumn(Texts.tr("ණය ශේෂය (රු.)"), 140, person -> Ui.money(Json.number(person, "balance")));
+        recipients.addNumberColumn(Texts.tr("ණය ශේෂය (රු.)"), 140, person -> Ui.money(Json.number(person, "balance")));
         recipients.addColumn(Texts.tr("මෙම මාසය"), 140, person -> Texts.tr(Json.isTrue(person, "sent") ? "✔ යවා ඇත" : "තවම නැත"));
         log.setScrolling();
         log.addColumn(Texts.tr("වේලාව"), 140, sms -> Json.textOrEmpty(sms, "created_at"));
         log.addColumn(Texts.tr("වර්ගය"), 150, SmsSettingsView::kindOf);
         log.addColumn(Texts.tr("ගනුදෙනුකරු / ගොවියා"), 160, sms -> Json.textOrEmpty(sms, Json.textOrEmpty(sms, "party_name").isEmpty() ? "party_key" : "party_name"));
         log.addColumn(Texts.tr("දුරකථන"), 120, "phone");
-        log.addColumn(Texts.tr("ශේෂය"), 110, sms -> Json.isNumeric(sms, "balance") ? Ui.money(Json.number(sms, "balance")) : "");
+        log.addNumberColumn(Texts.tr("ශේෂය"), 110, sms -> Json.isNumeric(sms, "balance") ? Ui.money(Json.number(sms, "balance")) : "");
         log.addColumn(Texts.tr("තත්ත්වය"), 110, sms -> Texts.tr("sent".equals(Json.text(sms, "status")) ? "✔ යැව්වා" : "✖ අසාර්ථක"));
-        log.setWhenClicked(sms -> Ui.message(getScene().getWindow(), Json.textOrEmpty(sms, "message")));
+        log.setWhenClicked(sms -> Ui.message(Ui.windowOf(this), Json.textOrEmpty(sms, "message")));
     }
 
     private static String kindOf(JsonObject sms) {
@@ -194,7 +196,7 @@ class SmsSettingsView extends VBox implements Screen {
     private void sendMonthly() {
         List<JsonObject> people = recipients.getItems();
         long waiting = people.stream().filter(person -> !Json.isTrue(person, "sent")).count();
-        if (!Ui.confirm(getScene().getWindow(), Texts.tr("මෙම මාසයේ ණය ශේෂ SMS තවම නොලැබූ සියලුම ගනුදෙනුකරුවන්ට දැන් යවන්නද?") + " (" + waiting + ")")) {
+        if (!Ui.confirm(Ui.windowOf(this), Texts.tr("මෙම මාසයේ ණය ශේෂ SMS තවම නොලැබූ සියලුම ගනුදෙනුකරුවන්ට දැන් යවන්නද?") + " (" + waiting + ")")) {
             return;
         }
         sendNow.setDisable(true);

@@ -1,6 +1,7 @@
 package lk.saralanka.desktop.ui;
 
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -44,21 +45,27 @@ abstract class ReportScreen extends VBox implements Screen {
     private final FlowPane filters = new FlowPane(12, 8);
     private final Label reportTitle = Ui.label("", "report-title");
     private final Label note = Ui.label("", "master-error");
+    private final Label hint = new Label(Texts.tr("ඉහළින් තෝරා බොත්තම ඔබන්න. වාර්තාව මෙහි පෙන්වයි."));
     private final ListView<Report.Row> rows = new ListView<>();
     private final Button print = Ui.button(Texts.tr("මුද්‍රණය"), this::print, "primary-button");
     private final Button excel = Ui.button("Excel", this::saveExcel);
+    private final String title;
     private Report report;
     /** Grows with every request; an answer to an earlier one is ignored. */
     private int asked;
 
     ReportScreen(Session session, Settings settings, String title) {
         this.session = session;
+        this.title = title;
         printer = new BillPrinter(settings);
         filters.setAlignment(Pos.BOTTOM_LEFT);
+        filters.setRowValignment(VPos.BOTTOM);
         rows.getStyleClass().add("report-paper");
         rows.setFocusTraversable(false);
         rows.setCellFactory(view -> new RowCell());
         rows.widthProperty().addListener((property, before, width) -> rows.refresh());
+        hint.getStyleClass().add("report-hint");
+        rows.setPlaceholder(hint);
         VBox.setVgrow(rows, Priority.ALWAYS);
         HBox tools = new HBox(10, reportTitle, Ui.spacer(), note, excel, print);
         tools.setAlignment(Pos.CENTER_LEFT);
@@ -85,6 +92,11 @@ abstract class ReportScreen extends VBox implements Screen {
     /** Adds a control with its label above it. */
     final void addFilter(String label, Node control) {
         filters.getChildren().add(new VBox(3, Ui.label(label, "form-label"), control));
+    }
+
+    /** Adds the field for the manager's password that opens the dates, and says so. */
+    final void addPassword(DatePicker from, DatePicker to) {
+        addFilter(Texts.tr("පස්වර්ඩ් (දිනයන් විවෘත කිරීමට)"), new ManagerPassword(from, to));
     }
 
     final void addButton(String text, Runnable action) {
@@ -161,11 +173,13 @@ abstract class ReportScreen extends VBox implements Screen {
 
     final void load(Supplier<Report> work, Consumer<Report> whenShown) {
         int number = ++asked;
-        note.setText(Texts.tr("පූරණය වෙමින්..."));
+        note.setText("");
+        hint.setText(Texts.tr("පූරණය වෙමින්..."));
         session.run(work, loaded -> {
             if (number == asked) {
                 show(loaded);
-                note.setText(loaded == null ? Texts.tr("වාර්තා නොමැත.") : "");
+                note.setText("");
+                hint.setText(Texts.tr("වාර්තා නොමැත."));
                 whenShown.accept(loaded);
             }
         }, this::failed);
@@ -179,7 +193,8 @@ abstract class ReportScreen extends VBox implements Screen {
 
     final void show(Report next) {
         report = next;
-        reportTitle.setText(next == null ? "" : next.getTitle());
+        boolean isSameTitle = next == null || next.getTitle().equals(title);
+        reportTitle.setText(isSameTitle ? "" : next.getTitle()); // the title of the page already says it
         rows.getItems().setAll(next == null ? List.of() : next.getRows());
         print.setDisable(next == null);
         excel.setDisable(next == null);
@@ -187,9 +202,9 @@ abstract class ReportScreen extends VBox implements Screen {
 
     /** Reports are for A4 paper, so the print window is always shown to choose the printer. */
     private void print() {
-        String problem = printer.printWithWindow(ReportRows.layOut(report), getScene().getWindow());
+        String problem = printer.printWithWindow(ReportRows.layOut(report), Ui.windowOf(this));
         if (problem != null) {
-            Ui.message(getScene().getWindow(), problem);
+            Ui.message(Ui.windowOf(this), problem);
         }
     }
 
@@ -197,7 +212,7 @@ abstract class ReportScreen extends VBox implements Screen {
         FileChooser chooser = new FileChooser();
         chooser.setInitialFileName(report.getName().replace(' ', '_') + ".xlsx");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Excel", "*.xlsx"));
-        File file = chooser.showSaveDialog(getScene().getWindow());
+        File file = chooser.showSaveDialog(Ui.windowOf(this));
         if (file != null) {
             saveExcel(file);
         }
@@ -208,7 +223,7 @@ abstract class ReportScreen extends VBox implements Screen {
             XlsxFile.write(file.toPath(), report.toExcel());
             note.setText("✓ " + file.getName());
         } catch (IOException e) {
-            Ui.message(getScene().getWindow(), "The file could not be saved. Is it open in Excel?\n" + e.getMessage());
+            Ui.message(Ui.windowOf(this), Texts.tr("ගොනුව සුරැකීමට නොහැකි විය. එය Excel හි විවෘතව තිබේද?") + "\n" + e.getMessage());
         }
     }
 }

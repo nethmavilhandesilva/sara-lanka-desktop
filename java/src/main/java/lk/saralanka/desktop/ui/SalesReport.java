@@ -20,10 +20,10 @@ class SalesReport extends ReportScreen {
 
     private static final String TITLE = "සකස් කළ විකුණුම් සාරාංශය";
 
-    private final ComboBox<Choice> supplier = choices("-- Select Supplier --");
-    private final ComboBox<Choice> item = choices("-- Select Item --");
+    private final ComboBox<Choice> supplier = choices(Texts.tr("-- සියලුම --"));
+    private final ComboBox<Choice> item = choices(Texts.tr("-- සියලුම --"));
     private final ComboBox<Choice> customer = choices(Texts.tr("-- සියලුම පාරිභෝගිකයන් --"));
-    private final ComboBox<Choice> billNo = choices("-- All Bills --");
+    private final ComboBox<Choice> billNo = choices(Texts.tr("-- සියලුම --"));
     private final DatePicker from = Ui.datePicker(null);
     private final DatePicker to = Ui.datePicker(null);
     private final TextField smallest = Ui.numeric(Ui.field("0.00", 110));
@@ -31,10 +31,10 @@ class SalesReport extends ReportScreen {
 
     SalesReport(Session session, Settings settings) {
         super(session, settings, Texts.tr("විකුණුම් වාර්තාව"));
-        addFilter("Supplier", supplier);
-        addFilter("Item", item);
+        addFilter(Texts.tr("සැපයුම්කරු"), supplier);
+        addFilter(Texts.tr("භාණ්ඩය"), item);
         addFilter(Texts.tr("පාරිභෝගික කේතය"), customer);
-        addFilter("Bill No", billNo);
+        addFilter(Texts.tr("බිල් අංකය"), billNo);
         addDates(from, to);
         addFilter(Texts.tr("එකතුව") + " >=", smallest);
         addFilter(Texts.tr("එකතුව") + " <=", largest);

@@ -37,7 +37,7 @@ class PersonPicture extends StackPane {
         getStyleClass().add("person-picture");
         getChildren().add(photo);
         setMaxSize(size, size);
-        setOnMouseClicked(event -> openLarge(session, folder, person, getScene().getWindow()));
+        setOnMouseClicked(event -> openLarge(session, folder, person, Ui.windowOf(this)));
         show(null);
     }
 

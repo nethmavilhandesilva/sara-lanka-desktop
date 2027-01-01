@@ -25,15 +25,15 @@ public class RegisterView extends FormPage {
 
     /** @param whenDone shows the login page again */
     public RegisterView(Session session, Runnable whenDone) {
-        super(Shop.name(), Texts.tr("නව ගිණුමක් සාදන්න") + "\nCreate a new account");
+        super(Shop.name(), Texts.tr("නව ගිණුමක් සාදන්න"));
         this.session = session;
         this.whenDone = whenDone;
         button.setDefaultButton(true);
         button.setMaxWidth(Double.MAX_VALUE);
-        Button back = Ui.button("← Login", whenDone);
+        Button back = Ui.button(Texts.tr("← පිවිසුම් පිටුව"), whenDone);
         back.setMaxWidth(Double.MAX_VALUE);
-        passwordAgain.setPromptText("Re-enter password");
-        password2Again.setPromptText("Re-enter password");
+        passwordAgain.setPromptText(Texts.tr("මුරපදය නැවත ඇතුළත් කරන්න"));
+        password2Again.setPromptText(Texts.tr("මුරපදය නැවත ඇතුළත් කරන්න"));
         addErrorBox();
         add(Ui.label(Texts.tr("සම්පූර්ණ නම / Full Name"), "form-label"), name, Ui.label(Texts.tr("පරිශීලක නාමය / User ID"), "form-label"), user,
             Ui.label(Texts.tr("ඊමේල් / Email"), "form-label"), email, Ui.label(Texts.tr("මුරපදය / Password"), "form-label"), password, passwordAgain,
@@ -47,7 +47,7 @@ public class RegisterView extends FormPage {
 
     private void register() {
         if (!password.getText().equals(passwordAgain.getText()) || !password2.getText().equals(password2Again.getText())) {
-            showError("Passwords do not match");
+            showError(Texts.tr("මුරපද සමාන නැත"));
             return;
         }
         showError(null);
@@ -56,7 +56,7 @@ public class RegisterView extends FormPage {
             "password", password.getText(), "password_confirmation", passwordAgain.getText(), "password2", password2.getText(),
             "password2_confirmation", password2Again.getText());
         session.run(() -> session.request("POST", "/register", body), answer -> {
-            Ui.message(getScene().getWindow(), "User registered successfully! You can now login.");
+            Ui.message(Ui.windowOf(this), Texts.tr("ගිණුම සාදන ලදී. දැන් පිවිසිය හැක."));
             whenDone.run();
         }, problem -> {
             button.setDisable(false);

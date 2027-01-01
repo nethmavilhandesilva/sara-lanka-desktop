@@ -4,9 +4,9 @@ import com.google.gson.JsonObject;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import lk.saralanka.desktop.Session;
-import lk.saralanka.desktop.Texts;
 import lk.saralanka.desktop.data.Json;
 
 import java.util.ArrayDeque;
@@ -35,7 +35,7 @@ class Thumbnails {
     Node show(JsonObject record, String field) {
         String path = Json.textOrEmpty(record, field);
         if (path.isEmpty()) {
-            return Ui.label(Texts.tr("නැත"));
+            return new Pane();
         }
         ImageView view = new ImageView();
         StackPane frame = new StackPane(view);

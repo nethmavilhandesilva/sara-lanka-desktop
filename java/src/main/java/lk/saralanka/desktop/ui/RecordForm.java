@@ -65,6 +65,11 @@ class RecordForm {
 
     // ------------------------------------------------------------------ fields
 
+    /** Adds a row for a field; a required one is marked with a star. */
+    private void addRow(String label, Node control, boolean isRequired) {
+        addRow(isRequired && !label.endsWith("*") ? label + " *" : label, control);
+    }
+
     /** Adds a row with a label and any control. */
     void addRow(String label, Node control) {
         grid.addRow(grid.getRowCount(), Ui.label(label, "form-label"), control);
@@ -86,7 +91,7 @@ class RecordForm {
         TextField text = Ui.field("", FIELD_WIDTH);
         text.setText(Json.textOrEmpty(record, field));
         addValue(field, text::getText, isRequired);
-        addRow(label, text);
+        addRow(label, text, isRequired);
         return text;
     }
 
@@ -96,7 +101,7 @@ class RecordForm {
         text.setPrefWidth(FIELD_WIDTH);
         text.setWrapText(true);
         addValue(field, text::getText, isRequired);
-        addRow(label, text);
+        addRow(label, text, isRequired);
     }
 
     void addDate(String field, String label, boolean isRequired) {
@@ -104,7 +109,7 @@ class RecordForm {
         String saved = Json.textOrEmpty(record, field);
         date.setValue(date.getConverter().fromString(saved.length() > 10 ? saved.substring(0, 10) : saved));
         addValue(field, () -> Ui.dateOf(date), isRequired);
-        addRow(label, date);
+        addRow(label, date, isRequired);
     }
 
     /** A picture from this computer. Without a new one, the saved picture stays. */
@@ -114,7 +119,7 @@ class RecordForm {
         view.setFitHeight(PICTURE_SIZE);
         view.setPreserveRatio(true);
         Label name = Ui.label("");
-        Button choose = Ui.button("Choose file...", () -> {
+        Button choose = Ui.button(Texts.tr("ගොනුවක් තෝරන්න..."), () -> {
             FileChooser chooser = new FileChooser();
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("JPG, PNG", "*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG"));
             File file = chooser.showOpenDialog(stage);
@@ -160,7 +165,9 @@ class RecordForm {
         save.setOnAction(event -> save(save, address, replaces, whenSaved));
         Button cancel = Ui.button(Texts.tr("අවලංගු කරන්න"), stage::close);
         cancel.setCancelButton(true);
-        VBox page = new VBox(Ui.label(stage.getTitle(), "master-title"), grid, error, new HBox(10, save, cancel));
+        HBox buttons = new HBox(10, save, cancel);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        VBox page = new VBox(Ui.label(stage.getTitle(), "master-title"), grid, error, buttons);
         page.getStyleClass().add("record-form");
         page.setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
         Scene scene = new Scene(page);
@@ -199,7 +206,7 @@ class RecordForm {
             try {
                 body.addFile(field, file.getName(), Files.readAllBytes(file.toPath()));
             } catch (IOException e) {
-                throw new UncheckedIOException("The picture cannot be read: " + file.getName(), e);
+                throw new UncheckedIOException(Texts.tr("පින්තූරය කියවිය නොහැක:") + " " + file.getName(), e);
             }
         });
         return body;

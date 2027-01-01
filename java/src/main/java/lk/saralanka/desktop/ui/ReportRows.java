@@ -60,6 +60,7 @@ class ReportRows {
         StackPane pane = new StackPane(text(row.getText(0), isHeading ? fontSize * 1.15 : fontSize, isHeading));
         pane.setAlignment(Pos.CENTER_LEFT);
         pane.setPrefWidth(width);
+        pane.setMaxWidth(width);
         pane.setStyle("-fx-padding: " + (isHeading ? "12 4 4 4;" : "2 4 2 4;"));
         return pane;
     }

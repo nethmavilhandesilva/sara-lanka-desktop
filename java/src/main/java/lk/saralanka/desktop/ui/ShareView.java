@@ -4,6 +4,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
+import lk.saralanka.desktop.Texts;
 import lk.saralanka.desktop.data.RemoteApi;
 
 import java.io.IOException;
@@ -29,25 +30,24 @@ public class ShareView extends FormPage {
     private final VBox details = new VBox(10);
 
     public ShareView(Sharing sharing, Runnable back) {
-        super("අයකැමියන් දෙදෙනෙක් / Two cashiers",
-            "Both computers use the same unprinted bills, kept on this computer. This computer must be on while the other one is used.");
+        super(Texts.tr("අයකැමියන් දෙදෙනෙක්"),
+            Texts.tr("පරිගණක දෙකම මෙම පරිගණකයේ ඇති මුද්‍රණය නොකළ බිල්පත් භාවිතා කරයි. අනෙක භාවිතා කරන විට මෙය ක්‍රියාත්මක විය යුතුය."));
         this.sharing = sharing;
         code.setEditable(false);
         code.setStyle("-fx-font-size: 26px; -fx-font-weight: bold; -fx-alignment: center;");
-        details.getChildren().addAll(FormPage.wrapped("On the second computer: install the same program, choose \"Second computer\" on the first page, "
-            + "and type this code:", "form-subtitle"), code, address, FormPage.wrapped("If Windows asks about the firewall, press \"Allow access\".", "form-subtitle"));
+        details.getChildren().addAll(FormPage.wrapped(Texts.tr("දෙවන පරිගණකයේ: මෙම වැඩසටහනම ස්ථාපනය කර, පළමු පිටුවේ \"දෙවන පරිගණකය\" තෝරා මෙම කේතය ඇතුළත් කරන්න:"), "form-subtitle"), code, address, FormPage.wrapped(Texts.tr("Windows firewall ගැන ඇසුවොත් \"Allow access\" ඔබන්න."), "form-subtitle"));
         button.setMaxWidth(Double.MAX_VALUE);
         add(button, details);
         addErrorBox();
-        add(Ui.button("← Back to billing", back));
+        add(Ui.button(Texts.tr("← බිල්පත් වෙත"), back));
         show();
     }
 
     private void show() {
         Ui.setShown(details, sharing.isOn());
         code.setText(sharing.getCode());
-        address.setText("If it does not find this computer by itself, also type this address: " + String.join("  or  ", RemoteApi.ownAddresses()));
-        button.setText(sharing.isOn() ? "Switch off the connection" : "Switch on the connection");
+        address.setText(Texts.tr("මෙම පරිගණකය හමු නොවුණොත් මෙම ලිපිනයද ඇතුළත් කරන්න:") + " " + String.join(",  ", RemoteApi.ownAddresses()));
+        button.setText(sharing.isOn() ? Texts.tr("සම්බන්ධතාවය අක්‍රිය කරන්න") : Texts.tr("සම්බන්ධතාවය සක්‍රිය කරන්න"));
     }
 
     private void change() {
@@ -55,7 +55,7 @@ public class ShareView extends FormPage {
         try {
             sharing.set(!sharing.isOn());
         } catch (IOException e) {
-            showError("The connection could not be started: " + e.getMessage());
+            showError(Texts.tr("සම්බන්ධතාවය ආරම්භ කළ නොහැක:") + " " + e.getMessage());
         }
         show();
     }

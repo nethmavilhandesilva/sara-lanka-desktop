@@ -27,7 +27,6 @@ import lk.saralanka.desktop.data.Json;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -42,6 +41,8 @@ class SupplierView extends HBox implements Screen {
     private static final Logger LOG = Logger.getLogger(SupplierView.class.getName());
     private static final Duration REFRESH_EVERY = Duration.seconds(8);
     private static final double PICTURE_SIZE = 60;
+    private static final double SMALLEST_PAGE = 700;
+    private static final double SMALLEST_ITEM = 80;
     private static final String PAPER = "supplierPaper";
     private static final String BULK = "supplierBulkPrint";
     private static final String SIZE = "supplierBillSize";
@@ -69,8 +70,8 @@ class SupplierView extends HBox implements Screen {
 
     private final SupplierList printedList = new SupplierList(true, "මුද්‍රණය කළ", bill -> open(Json.text(bill, "supplier_code"), Json.text(bill, "supplier_bill_no")));
     private final SupplierList unprintedList = new SupplierList(false, "මුද්‍රණය නොකළ", bill -> open(Json.text(bill, "supplier_code"), null));
-    private final Label title = Ui.label("", "screen-title");
-    private final TextField phone = Ui.field(Texts.tr("දුරකථන අංකය..."), 200, "entry-field");
+    private final Label title = Ui.label("", "bill-number");
+    private final TextField phone = Ui.shrinking(Ui.field(Texts.tr("දුරකථන අංකය..."), 200, "entry-field"), 150);
     private final Label phoneNote = Ui.label("", "note");
     private final PersonPicture picture;
     private final RecordTable table = new RecordTable();
@@ -78,10 +79,12 @@ class SupplierView extends HBox implements Screen {
     private final FlowPane totals = new FlowPane(28, 6);
     private final TextField advanceAmount = Ui.numeric(Ui.field("0.00", 180, "entry-field", "number-field"));
     private final TextField paying = Ui.numeric(Ui.field("0.00", 180, "entry-field", "number-field"));
-    private final Label payNote = Ui.label("", "note");
-    private final Label billTotal = Ui.label("", "supplier-total");
+    private final Label payNote = Ui.shrinkingLabel("field-label");
+    private final Label billTotal = Ui.label("", "to-pay");
     private final Button print = Ui.button("", this::print, "print-button");
-    private final VBox details = new VBox(14);
+    private final Button preview = Ui.button("F2 " + Texts.tr("පෙරදසුන"), this::showPreview);
+    private final HBox payRow = new HBox(10);
+    private final VBox details = new VBox(12);
     private final Timeline refresh = new Timeline(new KeyFrame(REFRESH_EVERY, event -> refreshLists()));
 
     /** @param showLoans opens the payments for printed bills */
@@ -94,9 +97,12 @@ class SupplierView extends HBox implements Screen {
         buildTables();
         ScrollPane middle = new ScrollPane(buildMiddle(showLoans));
         middle.setFitToWidth(true);
-        middle.getStyleClass().addAll("bill-page", "supplier-page");
-        HBox.setHgrow(middle, Priority.ALWAYS);
-        getChildren().addAll(printedList, middle, unprintedList);
+        middle.getStyleClass().add("bill-page");
+        VBox.setVgrow(middle, Priority.ALWAYS);
+        VBox page = new VBox(8, middle, buildPayment());
+        page.setMinWidth(SMALLEST_PAGE);
+        HBox.setHgrow(page, Priority.ALWAYS);
+        getChildren().addAll(printedList, page, unprintedList);
         addEventFilter(KeyEvent.KEY_PRESSED, this::shortcut);
         close();
     }
@@ -107,50 +113,59 @@ class SupplierView extends HBox implements Screen {
         table.addTicks();
         table.addColumn(Texts.tr("බිල් අං:"), 70, line -> Json.textOrEmpty(line, Json.textOrEmpty(line, "bill_no").isEmpty() ? "supplier_bill_no" : "bill_no"));
         table.addColumn(Texts.tr("ගනුදෙ"), 80, "customer_code");
-        table.addColumn(Texts.tr("අයිත"), 120, "item_name");
-        table.addColumn(Texts.tr("අසුරුම්"), 60, "packs");
-        table.addColumn(Texts.tr("බර"), 80, "weight");
-        table.addColumn(Texts.tr("ගනුදෙ මිල"), 80, "price_per_kg");
-        table.addColumn(Texts.tr("සැපයුම් මිල"), 80, "SupplierPricePerKg");
-        table.addColumn(Texts.tr("ගනුදෙ එක"), 100, line -> Ui.money(SupplierBill.grossOf(line)));
-        table.addColumn(Texts.tr("සැපයුම් එක"), 100, line -> Ui.money(Json.number(line, "SupplierTotal")));
-        table.addColumn(Texts.tr("කොමි"), 80, line -> Ui.money(SupplierBill.commissionOf(line)));
+        table.addColumn(Texts.tr("අයිත"), 120, "item_name").setMinWidth(SMALLEST_ITEM);
+        table.addNumberColumn(Texts.tr("අසුරුම්"), 60, line -> Json.textOrEmpty(line, "packs"));
+        table.addNumberColumn(Texts.tr("බර"), 80, line -> Ui.weight(Json.number(line, "weight")));
+        table.addNumberColumn(Texts.tr("ගනුදෙ මිල"), 80, line -> Ui.money(Json.number(line, "price_per_kg")));
+        table.addNumberColumn(Texts.tr("සැපයුම් මිල"), 80, line -> Ui.money(Json.number(line, "SupplierPricePerKg")));
+        table.addNumberColumn(Texts.tr("ගනුදෙ එක"), 100, line -> Ui.money(SupplierBill.grossOf(line)));
+        table.addNumberColumn(Texts.tr("සැපයුම් එක"), 100, line -> Ui.money(Json.number(line, "SupplierTotal")));
+        table.addNumberColumn(Texts.tr("කොමි"), 80, line -> Ui.money(SupplierBill.commissionOf(line)));
         table.setWhenClicked(table::toggle);
         table.setWhenRightClicked(this::changeCodesOfTicked);
         items.addColumn(Texts.tr("අයිතමය නම"), 200, "item_name");
-        items.addColumn(Texts.tr("බර(kg)"), 120, item -> Ui.shortNumber(Json.number(item, "weight")));
-        items.addColumn(Texts.tr("මලු"), 100, item -> String.valueOf(Json.integer(item, "packs")));
+        items.addNumberColumn(Texts.tr("බර(kg)"), 120, item -> Ui.weight(Json.number(item, "weight")));
+        items.addNumberColumn(Texts.tr("මලු"), 100, item -> String.valueOf(Json.integer(item, "packs")));
     }
 
     private VBox buildMiddle(Runnable showLoans) {
         phone.setOnAction(event -> savePhone());
         HBox head = new HBox(14, title, phone, phoneNote, Ui.spacer(), picture);
-        HBox advanceRow = new HBox(12, Ui.label(Texts.tr("අත්තිකාරම් ඇතුලත් කරන්න (Advance Entry)"), "yellow-text"), advanceAmount,
-            Ui.button("Update Advance", this::saveAdvance, "primary-button"));
+        HBox advanceRow = new HBox(12, Ui.label(Texts.tr("අත්තිකාරම් ඇතුලත් කරන්න (Advance Entry)"), "amber-text"), advanceAmount,
+            Ui.button(Texts.tr("අත්තිකාරම සුරකින්න"), this::saveAdvance, "primary-button"));
         advanceAmount.setOnAction(event -> saveAdvance());
-        paying.setOnAction(event -> payAndPrint());
-        HBox payRow = new HBox(12, Ui.label(Texts.tr("ගෙවූ මුදල (Paid):"), "yellow-text"), paying, payNote);
-        HBox totalRow = new HBox(Ui.label(Texts.tr("තෝරාගත් බිල් එකතුව (Selected Bill Total)"), "white-text"), Ui.spacer(), billTotal);
-        totalRow.getStyleClass().add("totals-bar");
-        for (HBox row : List.of(head, advanceRow, payRow, totalRow)) {
-            row.setAlignment(Pos.CENTER_LEFT);
-        }
-        details.getChildren().addAll(totals, items, advanceRow, payRow, totalRow);
-        print.setMaxWidth(Double.MAX_VALUE);
-        VBox middle = new VBox(14, buildOptions(showLoans), head, table, details, print, Ui.label("F2 = preview, F4 = print", "white-text"));
+        head.setAlignment(Pos.CENTER_LEFT);
+        advanceRow.setAlignment(Pos.CENTER_LEFT);
+        details.getChildren().addAll(totals, items, advanceRow);
+        VBox middle = new VBox(12, buildOptions(showLoans), head, table, details);
         middle.getStyleClass().add("bill-form");
         return middle;
+    }
+
+    /** Below the page, so it is always visible: what is paid now, the total and the buttons. */
+    private VBox buildPayment() {
+        paying.setOnAction(event -> payAndPrint());
+        payRow.getChildren().addAll(Ui.label(Texts.tr("ගෙවූ මුදල (Paid):"), "strong-text"), paying, payNote, Ui.spacer(),
+            Ui.label(Texts.tr("තෝරාගත් බිල් එකතුව (Selected Bill Total)"), "strong-text"), billTotal);
+        payRow.setAlignment(Pos.CENTER_LEFT);
+        print.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(print, Priority.ALWAYS);
+        HBox buttons = new HBox(8, preview, print);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        VBox strip = new VBox(payRow, buttons);
+        strip.getStyleClass().add("action-strip");
+        return strip;
     }
 
     private HBox buildOptions(Runnable showLoans) {
         ComboBox<String> paper = new ComboBox<>();
         paper.getItems().addAll("Thermal", "A4 Paper");
         paper.getSelectionModel().select(isA4() ? 1 : 0);
-        Button size = Ui.button("", () -> { }, "other-button");
-        size.setText("Size: " + (isFourInch() ? "4inch" : "3inch"));
+        Button size = Ui.button("", () -> { });
+        size.setText(sizeText());
         size.setOnAction(event -> {
             settings.set(SIZE, isFourInch() ? null : SIZE_4_INCH);
-            size.setText("Size: " + (isFourInch() ? "4inch" : "3inch"));
+            size.setText(sizeText());
         });
         Ui.setShown(size, !isA4());
         paper.setOnAction(event -> {
@@ -160,11 +175,15 @@ class SupplierView extends HBox implements Screen {
         CheckBox bulk = new CheckBox("Bulk Printing");
         bulk.setSelected(isBulk());
         bulk.setOnAction(event -> settings.set(BULK, String.valueOf(bulk.isSelected())));
-        HBox options = new HBox(12, Ui.label(Texts.tr("සැපයුම්කරු වාර්තාව"), "screen-title"), Ui.spacer(),
-            Ui.button(Texts.tr("සැපයුම්කරු ණය"), showLoans, "other-button"), Ui.label("Format:", "white-text"), paper, size, bulk);
+        HBox options = new HBox(12, Ui.label(Texts.tr("සැපයුම්කරු බිල්පත"), "screen-title"), Ui.spacer(),
+            Ui.button(Texts.tr("සැපයුම්කරු ණය"), showLoans), paper, size, bulk);
         options.setAlignment(Pos.CENTER_LEFT);
         options.getChildren().forEach(node -> node.setFocusTraversable(false));
         return options;
+    }
+
+    private String sizeText() {
+        return Texts.tr("ප්‍රමාණය") + ": " + (isFourInch() ? "4inch" : "3inch");
     }
 
     private boolean isA4() {
@@ -229,7 +248,7 @@ class SupplierView extends HBox implements Screen {
         savesPayment = false;
         showBill(new JsonObject());
         phoneNote.setText("");
-        payNote.setText("");
+        payNote.setText(Texts.tr("Enter = ගෙවීම සුරැකී මුද්‍රණය වේ"));
         paying.clear();
         advanceAmount.clear();
         table.clearTicks();
@@ -245,7 +264,7 @@ class SupplierView extends HBox implements Screen {
         }, problem -> {
             if (openedNow == opened) {
                 close();
-                Ui.message(getScene().getWindow(), problem.getMessage());
+                Ui.message(Ui.windowOf(this), problem.getMessage());
             }
         });
         requestFocus();
@@ -264,25 +283,29 @@ class SupplierView extends HBox implements Screen {
 
     private void showTotals() {
         boolean isOpen = supplier != null;
-        title.setText(!isOpen ? "" : supplier + "   " + Texts.tr("බිල් අංකය:") + " " + (billNo == null ? "N/A" : billNo));
+        title.setText(!isOpen ? "" : supplier + "   " + Texts.tr("බිල් අංකය:") + " " + (billNo == null ? Texts.tr("තවම මුද්‍රණය කර නැත") : billNo));
         Ui.setShown(phone, isOpen);
         phone.setDisable(billNo != null);
+        printedList.setChosen(billNo == null ? null : supplier, billNo);
+        unprintedList.setChosen(billNo == null ? supplier : null, null);
         table.show(lines);
         Ui.setShown(details, !lines.isEmpty());
+        Ui.setShown(payRow, !lines.isEmpty());
+        preview.setDisable(lines.isEmpty());
         SupplierBill bill = bill(0);
         items.show(bill.getItemTotals());
         showTotalsRow(bill);
         billTotal.setText("Rs. " + Ui.money(bill.getSupplierTotal()));
         print.setDisable(lines.isEmpty());
-        print.setText(!isOpen ? "Select a Bill First" : loading ? "Processing..." : billNo == null ? "Print & Finalize Bill (F4)" : "Print Copy (F4)");
+        print.setText(Texts.tr(!isOpen ? "පළමුව බිලක් තෝරන්න" : loading ? "පූරණය වෙමින්..." : billNo == null ? "F4 බිල අවසන් කර මුද්‍රණය" : "F4 පිටපතක් මුද්‍රණය"));
     }
 
     private void showTotalsRow(SupplierBill bill) {
-        totals.getChildren().setAll(Ui.label("TOTALS", "white-text"), Ui.label(Texts.tr("අසුරුම්") + " " + bill.getPacks(), "white-text"),
-            Ui.label(Texts.tr("බර") + " " + String.format(Locale.US, "%.3f", bill.getWeight()), "white-text"),
-            Ui.label(Texts.tr("ගනුදෙ එක") + " " + Ui.money(bill.getGross()), "white-text"),
-            Ui.label(Texts.tr("සැපයුම් එක") + " " + Ui.money(bill.getSupplierTotal()), "white-text"),
-            Ui.label(Texts.tr("කොමි") + " " + Ui.money(bill.getCommission()), "white-text"), Ui.label(Texts.tr("අත්තිකාරම්") + " " + Ui.money(advance), "yellow-text"));
+        totals.getChildren().setAll(Ui.label(Texts.tr("එකතුව"), "strong-text"), Ui.label(Texts.tr("අසුරුම්") + " " + bill.getPacks(), "strong-text"),
+            Ui.label(Texts.tr("බර") + " " + Ui.weight(bill.getWeight()), "strong-text"),
+            Ui.label(Texts.tr("ගනුදෙ එක") + " " + Ui.money(bill.getGross()), "strong-text"),
+            Ui.label(Texts.tr("සැපයුම් එක") + " " + Ui.money(bill.getSupplierTotal()), "strong-text"),
+            Ui.label(Texts.tr("කොමි") + " " + Ui.money(bill.getCommission()), "strong-text"), Ui.label(Texts.tr("අත්තිකාරම්") + " " + Ui.money(advance), "amber-text"));
     }
 
     private SupplierBill bill(double paid) {
@@ -300,9 +323,9 @@ class SupplierView extends HBox implements Screen {
     // ------------------------------------------------------------------ changes
 
     private void savePhone() {
-        phoneNote.setText("Updating...");
+        phoneNote.setText("…");
         session.run(() -> session.request("POST", "/suppliers/update-phone", Json.object("code", supplier, "telephone_no", phone.getText())),
-            answer -> phoneNote.setText("✓ Saved"), problem -> phoneNote.setText(problem.getMessage()));
+            answer -> phoneNote.setText("✓ " + Texts.tr("සුරැකිණි")), problem -> phoneNote.setText(problem.getMessage()));
     }
 
     private void saveAdvance() {
@@ -317,17 +340,17 @@ class SupplierView extends HBox implements Screen {
                 advanceAmount.clear();
                 showTotals();
             }
-        }, problem -> Ui.message(getScene().getWindow(), Texts.tr("යාවත්කාලීන කිරීම අසාර්ථක විය.") + "\n" + problem.getMessage()));
+        }, problem -> Ui.message(Ui.windowOf(this), Texts.tr("යාවත්කාලීන කිරීම අසාර්ථක විය.") + "\n" + problem.getMessage()));
     }
 
     /** Right click: the ticked lines get another supplier and/or customer. */
     private void changeCodesOfTicked() {
         List<JsonObject> ticked = table.getTicked();
-        CodesDialog dialog = new CodesDialog(getScene().getWindow(), ticked);
+        CodesDialog dialog = new CodesDialog(Ui.windowOf(this), ticked);
         dialog.showAndWait().ifPresent(codes -> {
             JsonObject body = Json.merge(Json.object("transaction_ids", ticked.stream().map(Json::id).collect(Collectors.toList())), codes);
             session.save(() -> session.request("PUT", "/sales/bulk-update-supplier", body), answer -> open(supplier, billNo),
-                problem -> Ui.message(getScene().getWindow(), "Failed to update records:\n" + problem.getMessage()));
+                problem -> Ui.message(Ui.windowOf(this), Texts.tr("යාවත්කාලීන කිරීම අසාර්ථක විය.") + "\n" + problem.getMessage()));
         });
     }
 
@@ -337,13 +360,17 @@ class SupplierView extends HBox implements Screen {
         if (event.getCode() == KeyCode.F4) {
             print();
         } else if (event.getCode() == KeyCode.F2) {
-            if (!lines.isEmpty() && new BillPreview(getScene().getWindow(), layOut(bill(Json.number(paying.getText())), billNo), KeyCode.F4).showAndAsk()) {
-                print();
-            }
+            showPreview();
         } else {
             return;
         }
         event.consume();
+    }
+
+    private void showPreview() {
+        if (!lines.isEmpty() && new BillPreview(Ui.windowOf(this), layOut(bill(Json.number(paying.getText())), billNo), KeyCode.F4).showAndAsk()) {
+            print();
+        }
     }
 
     private Printout layOut(SupplierBill bill, String number) {
@@ -360,7 +387,7 @@ class SupplierView extends HBox implements Screen {
     private void payAndPrint() {
         double amount = Json.number(paying.getText());
         if (amount <= 0) {
-            payNote.setText("Invalid amount");
+            payNote.setText(Texts.tr("මුදල ඇතුළත් කරන්න"));
             return;
         }
         savesPayment = true;
@@ -406,7 +433,7 @@ class SupplierView extends HBox implements Screen {
             printing = false;
             String problem = Json.text(answer, "payment_problem");
             if (problem != null) {
-                Ui.message(getScene().getWindow(), "The bill is saved, but the payment is not. Please enter it on the page \"Supplier Loan\".\n\n" + problem);
+                Ui.message(Ui.windowOf(this), Texts.tr("බිල සුරැකිණි, නමුත් ගෙවීම සුරැකුණේ නැත. එය \"සැපයුම්කරු ණය\" පිටුවේ ඇතුළත් කරන්න.") + "\n\n" + problem);
             }
             sendToPrinter(bill, Json.text(answer, "new_bill_no"));
             sendSms(request, number, Json.text(answer, "print_token"));
@@ -415,7 +442,7 @@ class SupplierView extends HBox implements Screen {
             refreshLists();
         }, problem -> {
             printing = false;
-            Ui.message(getScene().getWindow(), "Bill could not be finalized: " + problem.getMessage());
+            Ui.message(Ui.windowOf(this), Texts.tr("බිල අවසන් කිරීමට නොහැකි විය:") + " " + problem.getMessage());
         });
     }
 
@@ -430,9 +457,10 @@ class SupplierView extends HBox implements Screen {
     }
 
     private void sendToPrinter(SupplierBill bill, String number) {
-        String problem = printer.print(layOut(bill, number), getScene().getWindow());
+        String problem = printer.print(layOut(bill, number), Ui.windowOf(this));
         if (problem != null) {
-            Ui.message(getScene().getWindow(), "The bill was saved but not printed on paper. Check the printer, then print it again from the printed list.\n\n" + problem);
+            Ui.message(Ui.windowOf(this), Texts.tr("බිල සුරැකිණි, නමුත් කඩදාසියේ මුද්‍රණය වුණේ නැත. මුද්‍රකය පරීක්ෂා කර, මුද්‍රණය කළ ලැයිස්තුවෙන් නැවත මුද්‍රණය කරන්න.")
+                + "\n\n" + problem);
         }
     }
 

@@ -25,7 +25,8 @@ class PaymentDialog extends Dialog<JsonObject> {
     private final TextField chequeNo = Ui.field("", WIDTH);
     private final DatePicker realizedDate = Ui.datePicker(null);
 
-    PaymentDialog(Window owner, double total) {
+    /** @param bill the supplier and the number of the bill */
+    PaymentDialog(Window owner, String bill, double total) {
         initOwner(owner);
         setTitle(Texts.tr("ගෙවීම් තහවුරු කිරීම"));
         type.getItems().addAll(CASH, CHEQUE);
@@ -35,11 +36,12 @@ class PaymentDialog extends Dialog<JsonObject> {
             Ui.label(Texts.tr("මාරු කළ යුතු දිනය (Realized Date):")), realizedDate);
         cheque.visibleProperty().bind(type.valueProperty().isEqualTo(CHEQUE));
         getDialogPane().setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
-        getDialogPane().setContent(new VBox(6, Ui.label(Texts.tr("ගෙවීම් ක්‍රමය:")), type, Ui.label(Texts.tr("මුදල (Amount):")), amount, cheque));
-        getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        Node ok = getDialogPane().lookupButton(ButtonType.OK);
+        getDialogPane().setContent(new VBox(6, Ui.label(bill, "screen-title"), Ui.label(Texts.tr("ගෙවීමට ඇති මුදල") + ": Rs. " + Ui.money(total), "strong-text"), Ui.label(Texts.tr("ගෙවීම් ක්‍රමය:")), type, Ui.label(Texts.tr("මුදල (Amount):")), amount, cheque));
+        ButtonType okType = Ui.okButton();
+        getDialogPane().getButtonTypes().addAll(okType, Ui.cancelButton());
+        Node ok = getDialogPane().lookupButton(okType);
         ok.disableProperty().bind(amount.textProperty().isEmpty());
-        setResultConverter(button -> button == ButtonType.OK ? payment() : null);
+        setResultConverter(button -> button == okType ? payment() : null);
         setOnShown(event -> Ui.focus(amount));
     }
 
