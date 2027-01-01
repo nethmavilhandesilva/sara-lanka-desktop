@@ -55,7 +55,7 @@ public class SelfCheck extends Application {
     private static final int LINES = 40;
     private static final int SCREEN_MILLIS = 900;
     private static final String CODE = "ABCD-EFGH-JKMN";
-    private static final List<String> STRIPS = List.of("action-strip", "bill-form", "card", "top-bar", "bottom-bar", "info-row", "bill-list-head");
+    private static final List<String> STRIPS = List.of("action-strip", "bill-form", "card", "panel-body", "top-bar", "bottom-bar", "info-row", "bill-list-head");
     private static final List<String> TITLES = List.of("field-label", "form-label", "strong-text", "master-title", "screen-title", "bill-list-title");
     /** Words that are the same in both languages; the last ones are sample records. */
     private static final List<String> INTERNATIONAL = List.of("SMS", "Excel", "EN", "API Token *", "Sender ID *", "Size: 3inch", "Check");
@@ -192,7 +192,7 @@ public class SelfCheck extends Application {
         while (strip != null && strip.getStyleClass().stream().noneMatch(STRIPS::contains)) {
             strip = strip.getParent();
         }
-        double right = strip == null ? width : strip.localToScene(strip.getBoundsInLocal()).getMaxX();
+        double right = strip == null ? width : Math.min(width, strip.localToScene(strip.getBoundsInLocal()).getMaxX());
         boolean isInTable = node.getParent() != null && node.getParent().getStyleClass().contains("table-cell");
         return !isInTable && place.getWidth() > 1 && place.getMaxX() > right + 1;
     }
