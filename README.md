@@ -33,13 +33,18 @@ connection. On the second computer choose "Second computer" on the first screen 
 
 ## Where a bill is stored
 
-| Action | SQLite (this computer) | Hosted database |
+| Action | SQLite (this computer) | Hosted database (MySQL) |
 | --- | --- | --- |
-| New line, edit, delete | yes | no |
-| F5 (move to unprinted) | stays | no |
-| F1 (print customer bill) | the bill's lines are deleted | the same lines are saved, with the bill number |
-| F4 (print supplier bill) | the bill's lines are deleted | the same lines are saved, with the supplier bill number |
-| Supplier bill screen | lines from both are shown together | |
+| Lines of the bill being typed | yes | no |
+| F5 (move to unprinted) | stays | also saved |
+| Edit or delete in an unprinted bill | changed | also changed |
+| F1 (print customer bill) | the bill's lines are deleted | the lines get the bill number |
+| F4 (print supplier bill) | lines of unprinted customer bills stay | the lines get the supplier bill number |
+| Supplier bill screen | lines from both, each line once | |
+| Reports, loans, income and expenses | never | always |
+
+Opening an unprinted bill reads it from SQLite. Changes wait in order and are sent when the internet is back. If a held
+bill is edited, printed or deleted on the website, the copy here follows (a deleted one is kept 60 days in the table `removed`).
 
 A line is deleted from SQLite only after the server confirms it. If the connection drops while printing,
 the line stays here and is sent again with the same key, which the server saves only once.
@@ -47,11 +52,11 @@ the line stays here and is sent again with the same key, which the server saves 
 ## Good to know
 
 - Printing needs internet (the server gives the bill number). Entering, editing and F5 work without it.
-- A supplier bill can contain lines whose customer bill is not printed yet. Printing it (F4) moves them to the
-  hosted database; there they stay in the customer's unprinted list.
-- Unprinted lines are only on the computer they were typed on (with two cashiers: on the main computer). Other computers, the website, the hosted reports
-  and day process do not have them. Day process warns when there are any.
-- The hosted record is created at print time, so its created time and its weight breakdown start then.
+- Lines of a bill that is still being typed are only on the computer (with two cashiers: on the main computer). The
+  website, the hosted reports and day process do not have them. Day process warns when there are any.
+- Day process moves held bills to the history with the day, as the website does.
+- As on the website, editing a saved bill sends the admin SMS of the backend.
+- The hosted record is created with F5 or at print time, so its created time and its weight breakdown start then.
 - If the answer to a print was lost, the lines are locked for about a minute until the program knows whether
   the server saved them. If it did, the bill appears in the printed list.
 - Data folder: menu Desktop > Open data folder. It holds the SQLite file (one per server), the settings, a log
