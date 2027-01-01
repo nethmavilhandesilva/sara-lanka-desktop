@@ -30,3 +30,10 @@ a release `v2.0.<number>`. The installed programs look for a new release every t
 
 The main computer keeps SQLite and answers the second one (`LinkServer`, `RemoteApi`, port 47816). Messages are encrypted with a
 key made from the pairing code.
+
+## Design
+
+The look (`style.css`, `BrandPane`, `SideMenu`) follows the website: the same colours, bars, side menu and login page. The colours have
+names at the top of `style.css`, so a colour is changed at one place. Printed bills do not use these colours.
+
+The pictures `icon-*.png` were made from Noto Color Emoji (SIL Open Font License 1.1) and Material Icons (Apache License 2.0).
