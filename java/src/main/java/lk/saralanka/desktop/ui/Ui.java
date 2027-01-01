@@ -91,6 +91,19 @@ public final class Ui {
         return button;
     }
 
+    /** A white card with a dark blue title, as the pages of the website. The last node takes the free height when it can grow. */
+    public static VBox panel(String title, Node... content) {
+        Label band = label(title, "title-band");
+        band.setMaxWidth(Double.MAX_VALUE);
+        VBox body = new VBox(12, content);
+        body.getStyleClass().add("panel-body");
+        VBox.setVgrow(body, Priority.ALWAYS);
+        VBox panel = new VBox(band, body);
+        panel.getStyleClass().add("panel");
+        VBox.setVgrow(panel, Priority.ALWAYS);
+        return panel;
+    }
+
     /** A text that is cut with "..." when there is no room for it. */
     public static Label shrinkingLabel(String... styleClasses) {
         Label label = label("", styleClasses);
