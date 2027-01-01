@@ -55,7 +55,7 @@ public class SelfCheck extends Application {
     private static final int LINES = 40;
     private static final int SCREEN_MILLIS = 900;
     private static final String CODE = "ABCD-EFGH-JKMN";
-    private static final List<String> STRIPS = List.of("action-strip", "bill-form", "card", "panel-body", "top-bar", "bottom-bar", "info-row", "bill-list-head");
+    private static final List<String> STRIPS = List.of("action-strip", "bill-form", "card", "panel-body", "top-bar", "bottom-bar", "info-row", "bill-list", "side-menu", "table-cell");
     private static final List<String> TITLES = List.of("field-label", "form-label", "strong-text", "master-title", "screen-title", "bill-list-title");
     /** Words that are the same in both languages; the last ones are sample records. */
     private static final List<String> INTERNATIONAL = List.of("SMS", "Excel", "EN", "API Token *", "Sender ID *", "Size: 3inch", "Check");
