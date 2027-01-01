@@ -21,7 +21,8 @@ test('local bills', options, async (t) => {
     const faultyFetch = async (url, init) => {
         calls.push(`${init.method} ${new URL(url).pathname}`);
         const kind = fault?.(url, init);
-        if (kind === 'offline') throw new TypeError('fetch failed');
+        if (kind === 'offline') throw new TypeError('net::ERR_INTERNET_DISCONNECTED');
+        if (kind === 'timeout') throw new TypeError('The operation was aborted due to timeout');
         if (kind instanceof Response) return kind;
         const answer = await fetch(url, init);
         if (kind === 'lose-answer') { await answer.text(); throw new TypeError('connection lost'); }
@@ -40,6 +41,11 @@ test('local bills', options, async (t) => {
     };
     const direct = async (p) => (await fetch(`${BACKEND}/api${p}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } })).json();
     const hosted = async () => (await direct('/sales')).sales;
+    /** Everything that runs in the background is done */
+    const idle = async () => { for (let i = 0; i < 4; i++) { await api.chain; await api.outboxRunning; } };
+    const hold = async (...sales) => { const a = await call('POST', '/sales/mark-all-processed', { sales_ids: sales.map(x => x.id) }); await idle(); return a; };
+    const twin = async (id) => { const { hosted_id } = db.get('SELECT hosted_id FROM sales WHERE id = ?', id); return (await hosted()).find(x => x.id === hosted_id); };
+    const refresh = async () => (await call('GET', '/sales')).data.sales;
     const local = () => db.all('SELECT * FROM sales ORDER BY id');
     let n = 0;
     const line = (o = {}) => ({
@@ -48,7 +54,7 @@ test('local bills', options, async (t) => {
     });
     const enter = async (...lines) => (await call('POST', '/sales/bulk-store', { lines })).data.results.map(r => { assert.equal(r.ok, true, r.error); return r.sale; });
     const printBody = (ids, customer = 'KAM') => ({ sales_ids: ids, customer_code: customer, customer_name: customer, loan_amount: 0, defer_sms: true });
-    const clearAll = async () => { for (const s of local()) await call('DELETE', `/sales/${s.id}`); };
+    const clearAll = async () => { for (const s of local()) await call('DELETE', `/sales/${s.id}`); await idle(); };
 
     await t.test('login', async () => {
         assert.equal((await call('GET', '/sales')).status, 401);
@@ -94,25 +100,147 @@ test('local bills', options, async (t) => {
         assert.equal(local().length, 1);
     });
 
-    await t.test('F5 keeps the bill in SQLite and does not call the server', async () => {
+    await t.test('F5 saves the bill in both databases, and the screens show it once', async () => {
+        const before = (await hosted()).length;
         const [row] = local();
+        assert.equal((await hold(row)).data.success, true);
+        const [kept] = local();
+        assert.deepEqual([kept.id, kept.bill_printed, kept.Processed], [row.id, 'N', 'Y']);
+        assert.equal((await hosted()).length, before + 1);
+        const there = await twin(row.id);
+        assert.deepEqual([there.bill_printed, there.Processed, Number(there.weight), Number(there.total), there.customer_code], ['N', 'Y', 11.3, 1130, 'KAM']);
+        const ids = (await refresh()).map(x => x.id);
+        assert.ok(ids.includes(row.id) && !ids.includes(there.id));
+        const { as_of } = (await call('GET', '/sales')).data;
+        const changes = (await call('GET', `/sales/changes?since=${encodeURIComponent(as_of)}`)).data;
+        assert.ok(changes.ids.includes(row.id) && !changes.ids.includes(there.id) && !changes.changed.some(x => x.id === there.id));
+    });
+
+    await t.test('edits and deletes of a held bill reach both databases', async () => {
+        const [a, b] = await enter(line({ customer_code: 'SUN', weight: 4 }), line({ customer_code: 'SUN', weight: 6 }));
+        await hold(a, b);
+        await call('PUT', `/sales/${a.id}`, line({ customer_code: 'SUN', supplier_code: 'PER', weight: 5, price_per_kg: 120, packs: 3 }));
+        await idle();
+        let there = await twin(a.id);
+        assert.deepEqual([Number(there.weight), Number(there.price_per_kg), there.packs, there.supplier_code, Number(there.SupplierTotal)], [5, 120, 3, 'PER', 570]);
+        assert.equal(there.bill_printed, 'N');
+        // The price goes to the related line in both with one change
         calls.length = 0;
-        const { data } = await call('POST', '/sales/mark-all-processed', { sales_ids: [row.id] });
-        assert.equal(data.success, true);
-        assert.deepEqual(calls, []);
-        assert.equal(local()[0].bill_printed, 'N');
-        assert.equal(local()[0].Processed, 'Y');
+        await call('PUT', `/sales/${a.id}`, { ...line({ customer_code: 'SUN', weight: 5, price_per_kg: 90 }), update_related_price: true });
+        await idle();
+        assert.equal(calls.filter(c => c.startsWith('PUT')).length, 1);
+        assert.deepEqual(local().filter(x => x.customer_code === 'SUN').map(x => x.total), [450, 540]);
+        assert.equal(Number((await twin(b.id)).total), 540);
+        // Other customer for both, given amount
+        await call('PUT', '/sales/bulk-update-supplier', { transaction_ids: [a.id, b.id], customer_code: 'b-2-6' });
+        await call('PUT', `/sales/${b.id}/given-amount`, { given_amount: 100, credit_transaction: 'Y' });
+        await idle();
+        there = await twin(b.id);
+        assert.deepEqual([there.customer_code, Number(there.given_amount), there.credit_transaction], ['B-2-6', 100, 'Y']);
+        const gone = (await twin(a.id)).id;
+        await call('DELETE', `/sales/${a.id}`);
+        await idle();
+        assert.ok(!(await hosted()).some(x => x.id === gone));
+        assert.ok(!(await refresh()).some(x => x.id === a.id || x.id === gone));
+        await call('DELETE', `/sales/${b.id}`);
+        await idle();
+    });
+
+    await t.test('held, edited and deleted without internet: the server gets it all afterwards, in order', async () => {
+        const before = (await hosted()).length;
+        const [known] = await enter(line({ weight: 21 }));
+        await hold(known);
+        fault = () => 'offline';
+        const [a, b] = await enter(line({ weight: 31 }), line({ weight: 41 }));
+        await hold(a, b);
+        assert.equal((await call('PUT', `/sales/${a.id}`, line({ weight: 32 }))).status, 200);
+        assert.equal((await call('PUT', `/sales/${known.id}`, line({ weight: 22 }))).status, 200);
+        assert.equal((await call('PUT', `/sales/${known.id}`, line({ weight: 23 }))).status, 200);
+        assert.equal((await call('DELETE', `/sales/${b.id}`)).status, 200);
+        await idle();
+        fault = null;
+        api.lastSync = 0;
+        await refresh(); await idle(); await refresh();
+        assert.equal((await hosted()).length, before + 2);
+        assert.equal(Number((await twin(a.id)).weight), 32);
+        assert.equal(Number((await twin(known.id)).weight), 23);
+        assert.equal(local().find(x => x.id === known.id).weight, 23);
+        await call('DELETE', `/sales/${a.id}`); await call('DELETE', `/sales/${known.id}`); await idle();
+        assert.equal((await hosted()).length, before);
+    });
+
+    await t.test('answer lost while saving a held bill, then edited: one record with the new values', async () => {
+        const before = (await hosted()).length;
+        const [a] = await enter(line({ weight: 51 }));
+        fault = (url) => (url.endsWith('bulk-store') ? 'lose-answer' : null);
+        await hold(a);
+        assert.equal(local().find(x => x.id === a.id).sent, 1);
+        assert.equal((await call('PUT', `/sales/${a.id}`, line({ weight: 52 }))).status, 200);
+        fault = null;
+        api.lastSync = 0;
+        await refresh(); await idle();
+        assert.equal((await hosted()).length, before + 1);
+        assert.equal(Number((await twin(a.id)).weight), 52);
+        await call('DELETE', `/sales/${a.id}`); await idle();
+    });
+
+    await t.test('a held bill changed, printed or deleted on the website follows here', async () => {
+        const [a, b, c] = await enter(line({ weight: 61 }), line({ weight: 62 }), line({ weight: 63 }));
+        await hold(a, b, c);
+        const web = (method, url, data) => fetch(`${BACKEND}/api${url}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, ...(data && { body: JSON.stringify(data) }) });
+        const [ta, tb, tc] = [await twin(a.id), await twin(b.id), await twin(c.id)];
+        await web('PUT', `/sales/${ta.id}`, line({ weight: 60, price_per_kg: 110 }));
+        await web('DELETE', `/sales/${tb.id}`);
+        await web('POST', '/sales/mark-printed', { ...printBody([tc.id]) });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        const list = await refresh();
+        assert.equal(Number(list.find(x => x.id === a.id).total), 6600);
+        assert.ok(!list.some(x => x.id === b.id || x.id === c.id));
+        assert.equal(list.find(x => x.id === tc.id).bill_printed, 'Y');
+        assert.equal(JSON.parse(db.get('SELECT line FROM removed ORDER BY id DESC LIMIT 1').line).weight, 62); // a copy is kept
+        await call('DELETE', `/sales/${a.id}`); await idle();
+    });
+
+    await t.test('unpriced held lines stay separate records', async () => {
+        const before = (await hosted()).length;
+        const zero = (o) => line({ customer_code: 'SUN', price_per_kg: 0, total: 0, ...o });
+        const [a] = await enter(zero({ weight: 5 }));
+        await hold(a);
+        const [b] = await enter(zero({ weight: 7, bill_printed: 'N' }));
+        api.syncNow({ headers: new Headers({ authorization: `Bearer ${token}` }), method: 'GET' });
+        await idle();
+        assert.notEqual(a.id, b.id);
+        assert.equal((await hosted()).length, before + 2);
+        assert.deepEqual([Number((await twin(a.id)).weight), Number((await twin(b.id)).weight)], [5, 7]);
+        await refresh();
+        assert.deepEqual(local().filter(x => x.customer_code === 'SUN').map(x => x.weight), [5, 7]);
+        await call('PUT', `/sales/${a.id}`, line({ customer_code: 'SUN', weight: 5, price_per_kg: 200 }));
+        await idle();
+        const printed = await call('POST', '/sales/mark-printed', printBody([a.id], 'SUN'));
+        assert.equal(printed.data.status, 'success');
+        await call('DELETE', `/sales/${b.id}`); await idle();
+    });
+
+    await t.test('loans come from the server only, nothing of them is kept here', async () => {
+        fault = (url) => (url.includes('loans') ? Response.json({ loans: [{ id: 1, amount: 5 }] }) : null);
+        assert.equal((await call('GET', '/customers-loans/data')).data.loans.length, 1);
+        fault = () => 'offline';
+        assert.equal((await call('GET', '/customers-loans/data')).status, 503);
+        fault = null;
+        assert.ok(!db.all('SELECT key FROM cache').some(x => x.key.includes('loan')));
     });
 
     await t.test('printing moves exactly the bill: hosted has it, SQLite does not', async () => {
         const [other] = await enter(line({ customer_code: 'SUN' }));
         const [row] = local();
+        const count = (await hosted()).length;
         await call('PUT', `/sales/${row.id}/given-amount`, { given_amount: 500, credit_transaction: 'Y' });
         const { data } = await call('POST', '/sales/mark-printed', printBody([row.id]));
         assert.equal(data.status, 'success');
         assert.ok(data.bill_no && data.print_token);
         assert.deepEqual(local().map(r => r.id), [other.id]);
-        await api.outboxRunning;
+        await idle();
+        assert.equal((await hosted()).length, count); // the record saved by F5 is the one that is printed
         const sale = (await hosted()).find(s => s.bill_no === String(data.bill_no));
         assert.equal(sale.bill_printed, 'Y');
         assert.equal(Number(sale.weight), 11.3);
@@ -184,7 +312,7 @@ test('local bills', options, async (t) => {
 
     await t.test('request that never arrived: the line can be edited again after a minute', async () => {
         const [sale] = await enter(line({ weight: 8 }));
-        fault = (url) => (url.endsWith('mark-printed') ? 'offline' : null);
+        fault = (url) => (url.endsWith('mark-printed') ? 'timeout' : null);
         await call('POST', '/sales/mark-printed', printBody([sale.id]));
         fault = null;
         assert.equal((await call('PUT', `/sales/${sale.id}`, line({ weight: 9 }))).status, 423);
@@ -237,8 +365,9 @@ test('local bills', options, async (t) => {
         fault = null;
         const printed = (await call('POST', '/suppliers/mark-as-printed', body)).data;
         assert.ok(printed.new_bill_no);
-        await api.outboxRunning;
-        assert.equal(local().length, 0);
+        await idle();
+        assert.deepEqual(local().map(x => [x.id, x.bill_printed, x.supplier_bill_no]), [[b.id, 'N', printed.new_bill_no]]); // held customer bill
+        assert.ok(!(await call('GET', '/suppliers/screen?supplier=PER')).data.bill.details.length);
         const lines = (await call('GET', `/suppliers/screen?supplier=PER&bill=${printed.new_bill_no}`)).data.bill.details;
         assert.deepEqual(lines.map(d => Number(d.weight)), [20, 5]);
         const moved = (await hosted()).filter(s => s.supplier_bill_no === printed.new_bill_no);
@@ -297,7 +426,7 @@ test('local bills', options, async (t) => {
         assert.deepEqual([await has(call, a), await has(call, b), await has(other, a), await has(other, b)], [true, false, false, true]);
 
         // Held bills are on both lists, and either computer can change and print them
-        await other('POST', '/sales/mark-all-processed', { sales_ids: [b] });
+        await other('POST', '/sales/mark-all-processed', { sales_ids: [b] }); await idle();
         assert.equal(await has(call, b), true);
         assert.equal((await call('PUT', `/sales/${b}`, line({ customer_code: 'SUN', weight: 6 }))).data.success, true);
         assert.equal(Number((await other('GET', '/sales')).data.sales.find(s => s.id === b).weight), 6);
@@ -314,8 +443,9 @@ test('local bills', options, async (t) => {
         const supplier = (await call('GET', '/suppliers/screen?supplier=PER')).data.bill.details;
         assert.ok(supplier.some(d => d.id === typing.id));
         await call('POST', '/suppliers/mark-as-printed', { transaction_ids: supplier.map(d => d.id), telephone_no: '', advance_amount: 0, supplier_code: 'PER', defer_sms: true });
-        const { hosted_id } = db.get('SELECT hosted_id FROM moved WHERE local_id = ?', typing.id);
-        assert.deepEqual([await has(call, hosted_id), await has(other, hosted_id)], [false, true]);
+        const { hosted_id } = db.get('SELECT hosted_id FROM sales WHERE id = ?', typing.id);
+        assert.deepEqual([await has(call, hosted_id), await has(other, hosted_id), await has(call, typing.id), await has(other, typing.id)], [false, false, false, true]);
+        await other('DELETE', `/sales/${typing.id}`); await idle();
 
         // Day process on the second computer asks there
         await enter(line());
@@ -341,14 +471,16 @@ test('local bills', options, async (t) => {
         assert.equal((await call('POST', '/sales/mark-printed', printBody([sale.id]))).data.status, 'success');
     });
 
-    await t.test('day process asks first and leaves unprinted bills in SQLite', async () => {
+    await t.test('day process takes held bills along, asks first and leaves the bill being typed', async () => {
+        const [held] = await enter(line({ weight: 71 }));
+        await hold(held);
         await enter(line());
         api.confirmDayProcess = async () => false;
         assert.equal((await call('POST', '/sales/process-day', { date: '2026-12-31' })).status, 409);
         api.confirmDayProcess = async () => true;
         assert.equal((await call('POST', '/sales/process-day', { date: '2026-12-31' })).data.success, true);
         assert.equal((await hosted()).length, 0);
-        assert.equal(local().length, 1);
+        assert.equal(local().length, 1); // still being typed
     });
     db.close();
 });
