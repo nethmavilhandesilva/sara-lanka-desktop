@@ -36,8 +36,8 @@ class SalesReport extends ReportScreen {
         addFilter(Texts.tr("පාරිභෝගික කේතය"), customer);
         addFilter("Bill No", billNo);
         addDates(from, to);
-        addFilter(Texts.tr("එකතුව") + " ≥", smallest);
-        addFilter(Texts.tr("එකතුව") + " ≤", largest);
+        addFilter(Texts.tr("එකතුව") + " >=", smallest);
+        addFilter(Texts.tr("එකතුව") + " <=", largest);
         addButton(Texts.tr("වාර්තාව ලබාගන්න"), this::read);
     }
 

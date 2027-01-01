@@ -16,6 +16,7 @@ import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import lk.saralanka.desktop.Session;
@@ -180,17 +181,18 @@ public class MainView extends BorderPane {
         return Ui.button(Texts.tr(text), action, "bar-button", "green-button");
     }
 
-    private HBox buildTopBar() {
-        HBox bar = new HBox(6, Ui.label(Shop.name(), "shop-name"), buildMasterMenu());
+    /** On a narrow screen the buttons that do not fit go to a second line. */
+    private FlowPane buildTopBar() {
+        FlowPane bar = new FlowPane(5, 4, Ui.label(Shop.name(), "shop-name"), buildMasterMenu());
         if (session.isAdmin()) {
             bar.getChildren().add(greenButton("මුල් පිටුව", this::showBilling));
         }
         if (!session.isAdmin()) {
             bar.getChildren().addAll(greenButton("මුල් පිටුව", this::showBilling), greenButton("ණය දීම/ගැනීම", this::showLoans),
                 greenButton("සැපයුම්කරු බිල්පත්", this::showSupplierBills), greenButton("දින අවසාන ක්‍රියාවලිය", this::showDayEnd),
-                Ui.label("Print:", "bar-label"), paperChoice());
+                paperChoice());
         }
-        bar.getChildren().addAll(Ui.spacer(), date, Ui.button(Texts.tr("ආදායම/වියදම"), this::showIncomeExpenses, "bar-button", "yellow-button"),
+        bar.getChildren().addAll(date, Ui.button(Texts.tr("ආදායම/වියදම"), this::showIncomeExpenses, "bar-button", "yellow-button"),
             Ui.button("SMS", () -> show(new SmsSettingsView(session)), "bar-button"),
             Ui.button(Texts.tr("ඊමේල්"), () -> show(new EmailSettingsView(session)), "bar-button"), languageButton("EN", true), languageButton("සිං", false), Ui.button("Logout", logOut, "bar-button"));
         bar.setAlignment(Pos.CENTER_LEFT);
