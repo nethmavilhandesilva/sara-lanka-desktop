@@ -1,0 +1,143 @@
+# Builds the Windows and Mac programs and publishes them as a new version. The installed programs find the
+# new version by themselves. Runs when this repository changes, and looks every 15 minutes whether the web
+# app (another repository) has changed since the last version.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  WEB_REPOSITORY: BanuRi2002-GIT/Sara-Lanka-frontend
+  WEB_BRANCH: main
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # to keep the schedule switched on, see below
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+      version: ${{ steps.check.outputs.version }}
+      web: ${{ steps.check.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          web=$(git ls-remote "https://github.com/$WEB_REPOSITORY" "refs/heads/$WEB_BRANCH" | cut -f1)
+          [ -n "$web" ] || { echo "The web app's branch was not found"; exit 1; }
+          notes=$(gh release view --json body --jq .body 2>/dev/null || true)
+          needed=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && grep -q "web: $web" <<< "$notes" && grep -q "desktop: $GITHUB_SHA" <<< "$notes"; then needed=false; fi
+          version="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").$GITHUB_RUN_NUMBER"
+          { echo "needed=$needed"; echo "version=$version"; echo "web=$web"; } | tee -a "$GITHUB_OUTPUT"
+      - name: Keep the schedule on (GitHub switches it off after 60 days without a commit)
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/enable"
+
+  build:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop-app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: desktop-app
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.WEB_REPOSITORY }}
+          ref: ${{ needs.check.outputs.web }}
+          path: my-react-app
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+        working-directory: my-react-app
+      - run: npm ci --no-audit --no-fund
+      - run: npm version "${{ needs.check.outputs.version }}" --no-git-tag-version
+
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        run: npm run exe
+      - name: Install and start it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait release\Sara-Lanka-Desktop-Setup.exe -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Sara Lanka Desktop.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The installer did not install the program' }
+          $result = "$env:RUNNER_TEMP\smoke.txt"
+          Start-Process $exe.FullName -ArgumentList "--smoke-test=$result"
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $result); $i++) { Start-Sleep 1 }
+          Get-Content $result
+          if (-not (Select-String -Quiet '^PASSED' $result)) { exit 1 }
+
+      - name: Build for Mac
+        if: runner.os == 'macOS'
+        run: npm run mac
+      - name: Start it
+        if: runner.os == 'macOS'
+        run: |
+          ditto -xk release/Sara-Lanka-Desktop-Mac-Apple-Silicon.zip "$RUNNER_TEMP/app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/app/Sara Lanka Desktop.app"
+          "$RUNNER_TEMP/app/Sara Lanka Desktop.app/Contents/MacOS/Sara Lanka Desktop" --smoke-test="$RUNNER_TEMP/smoke.txt" || true
+          cat "$RUNNER_TEMP/smoke.txt"
+          grep -q '^PASSED' "$RUNNER_TEMP/smoke.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ runner.os }}
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            desktop-app/release/*.exe
+            desktop-app/release/*.blockmap
+            desktop-app/release/latest.yml
+            desktop-app/release/*.zip
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+          WEB: ${{ needs.check.outputs.web }}
+        run: |
+          ls -la files
+          for file in Sara-Lanka-Desktop-Setup.exe latest.yml Sara-Lanka-Desktop-Mac-Apple-Silicon.zip Sara-Lanka-Desktop-Mac-Intel.zip; do test -s "files/$file"; done
+          notes=$(printf 'Windows: Sara-Lanka-Desktop-Setup.exe\nMac (M1 and newer): Sara-Lanka-Desktop-Mac-Apple-Silicon.zip\nMac (Intel): Sara-Lanka-Desktop-Mac-Intel.zip\n\nweb: %s\ndesktop: %s\n' "$WEB" "$GITHUB_SHA")
+          # A draft until every file is uploaded, so no program sees a half finished version
+          gh release create "v$VERSION" files/* --draft --target "$GITHUB_SHA" --title "Version $VERSION" --notes "$notes"
+          gh release edit "v$VERSION" --draft=false --latest
