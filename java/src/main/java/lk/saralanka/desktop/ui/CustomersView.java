@@ -22,15 +22,10 @@ class CustomersView extends MasterList {
         table.addControls(Texts.tr("ඡායාරූපය"), 90, customer -> pictures.show(customer, "profile_pic"));
         table.addColumn(Texts.tr("කෙටි නම"), 110, "short_name");
         table.addColumn(Texts.tr("සම්පූර්ණ නම"), 220, "name");
-        table.addColumn(Texts.tr("දුරකථන අංකය"), 130, customer -> phoneOf(customer));
-        table.addControls("NIC (F / B)", 110, customer -> bothSides(pictures, customer));
-        table.addColumn(Texts.tr("ණය සීමාව (Rs.)"), 130, customer -> "Rs. " + Ui.money(Json.number(customer, "credit_limit")));
+        table.addColumn(Texts.tr("දුරකථන අංකය"), 130, "telephone_no");
+        table.addControls(Texts.tr("හැඳුනුම්පත"), 110, customer -> bothSides(pictures, customer));
+        table.addNumberColumn(Texts.tr("ණය සීමාව (Rs.)"), 130, customer -> Ui.money(Json.number(customer, "credit_limit")));
         addActions(Texts.tr("යාවත්කාලීන"), Texts.tr("මෙම පාරිභෝගිකයා මකන්නද?"));
-    }
-
-    private static String phoneOf(JsonObject customer) {
-        String phone = Json.textOrEmpty(customer, "telephone_no");
-        return phone.isEmpty() ? Texts.tr("නැත") : phone;
     }
 
     /** Both sides of the identity card. */
@@ -47,16 +42,16 @@ class CustomersView extends MasterList {
 
     @Override
     void openForm(JsonObject customer) {
-        RecordForm form = new RecordForm(getScene().getWindow(), getSession(),
+        RecordForm form = new RecordForm(Ui.windowOf(this), getSession(),
             Texts.tr(customer == null ? "පාරිභෝගිකයා එක් කරන්න" : "පාරිභෝගිකයා සංස්කරණය කරන්න"), customer);
         TextField shortName = Ui.upperCase(form.addText("short_name", Texts.tr("කෙටි නම *"), true));
         form.addText("name", Texts.tr("සම්පූර්ණ නම *"), true);
         form.addText("telephone_no", Texts.tr("දුරකථන අංකය"), false);
         form.addText("ID_NO", Texts.tr("හැඳුනුම්පත් අංකය"), false);
         form.addLongText("address", Texts.tr("ලිපිනය"), false);
-        form.addPicture("profile_pic", "PROFILE PIC", FOLDER);
-        form.addPicture("nic_front", "NIC FRONT", FOLDER);
-        form.addPicture("nic_back", "NIC BACK", FOLDER);
+        form.addPicture("profile_pic", Texts.tr("ඡායාරූපය"), FOLDER);
+        form.addPicture("nic_front", Texts.tr("NIC ඉදිරිපස"), FOLDER);
+        form.addPicture("nic_back", Texts.tr("NIC පසුපස"), FOLDER);
         addCreditLimit(form, customer);
         form.setCheck(() -> isTaken(shortName.getText(), customer) ? Texts.tr("මෙම කෙටි නම දැනටමත් පවතිනවා.") : null);
         form.show(customer == null ? ADDRESS : ADDRESS + "/update/" + Json.id(customer), false, this::saved);
@@ -72,7 +67,7 @@ class CustomersView extends MasterList {
         limit.setText(Ui.plainNumber(Json.number(customer, "credit_limit")));
         form.addValue("credit_limit", () -> limit.getText().isEmpty() ? "0" : limit.getText());
         if (customer == null) {
-            form.addRow("Password (Unlock Credit Limit)", new ManagerPassword(limit));
+            form.addRow(Texts.tr("මුරපදය (ණය සීමාව සඳහා)"), new ManagerPassword(limit));
         }
         if (customer == null || Json.number(customer, "credit_limit") > 0) {
             form.addRow(Texts.tr("ණය සීමාව (Rs.)"), limit);

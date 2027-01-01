@@ -20,7 +20,7 @@ class AdjustmentReport extends ReportScreen {
 
     AdjustmentReport(Session session, Settings settings) {
         super(session, settings, Texts.tr(TITLE).replace("📦 ", ""));
-        addFilter(Texts.tr("පස්වර්ඩ් ඇතුල් කරන්න"), new ManagerPassword(from, to));
+        addPassword(from, to);
         addDates(from, to);
         addButton(Texts.tr("වාර්තාව ලබාගන්න"), this::start);
     }

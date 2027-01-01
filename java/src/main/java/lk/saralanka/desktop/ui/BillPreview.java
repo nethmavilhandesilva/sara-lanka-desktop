@@ -9,6 +9,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import lk.saralanka.desktop.Texts;
 
 /** A window that shows the bill as it will be printed (F2). */
 class BillPreview {
@@ -28,8 +29,11 @@ class BillPreview {
         paper.getChildren().addAll(bill.getParts());
         paper.setStyle("-fx-background-color: white; -fx-padding: 12;");
         ScrollPane scroll = new ScrollPane(paper);
-        HBox buttons = new HBox(10, Ui.spacer(), Ui.button("Print (" + printKey.getName() + ")", this::print), Ui.button("Close", stage::close));
-        buttons.setStyle("-fx-padding: 10;");
+        HBox buttons = new HBox(10, Ui.spacer(), Ui.button(printKey.getName() + " " + Texts.tr("මුද්‍රණය"), this::print, "primary-button"), Ui.button(Texts.tr("වසන්න"), stage::close));
+        buttons.setStyle("-fx-padding: 10; -fx-font-family: '" + Ui.fontFamily() + "';");
+        // The look is only for the buttons: the bill must be shown as it is printed
+        buttons.getStyleClass().add("root");
+        buttons.getStylesheets().setAll(owner.getScene().getStylesheets());
         BorderPane pane = new BorderPane(scroll);
         pane.setBottom(buttons);
         Scene scene = new Scene(pane, paper.prefWidth(-1) + SCROLL_BAR, HEIGHT);
@@ -42,7 +46,7 @@ class BillPreview {
         });
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
-        stage.setTitle("F2");
+        stage.setTitle(Texts.tr("පෙරදසුන"));
         stage.setScene(scene);
     }
 

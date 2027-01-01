@@ -33,7 +33,7 @@ class ItemsView extends MasterList {
 
     @Override
     void openForm(JsonObject item) {
-        RecordForm form = new RecordForm(getScene().getWindow(), getSession(),
+        RecordForm form = new RecordForm(Ui.windowOf(this), getSession(),
             Texts.tr(item == null ? "නව භාණ්ඩය එක් කරන්න (Add New Item)" : "අයිතමය සංස්කරණය කරන්න (Edit Item)"), item);
         Ui.upperCase(form.addText("no", Texts.tr("අංකය"), true));
         form.addText("type", Texts.tr("වර්ගය"), true);

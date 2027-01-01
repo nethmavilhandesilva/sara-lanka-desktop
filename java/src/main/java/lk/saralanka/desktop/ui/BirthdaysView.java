@@ -43,7 +43,7 @@ class BirthdaysView extends VBox implements Screen {
         String first = Ui.dateOf(from);
         String last = Ui.dateOf(to);
         if (first.isEmpty() || last.isEmpty()) {
-            Ui.message(getScene().getWindow(), Texts.tr("කරුණාකර දිනයන් තෝරන්න."));
+            Ui.message(Ui.windowOf(this), Texts.tr("කරුණාකර දිනයන් තෝරන්න."));
         } else {
             show("?start_date=" + first + "&end_date=" + last);
         }
@@ -51,6 +51,6 @@ class BirthdaysView extends VBox implements Screen {
 
     private void show(String query) {
         session.run(() -> Json.objects(session.request("GET", ADDRESS + query, null).getArray()), table::show,
-            problem -> Ui.message(getScene().getWindow(), problem.getMessage()));
+            problem -> Ui.message(Ui.windowOf(this), problem.getMessage()));
     }
 }

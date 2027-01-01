@@ -20,7 +20,7 @@ class ItemReport extends ReportScreen {
     ItemReport(Session session, Settings settings) {
         super(session, settings, Texts.tr("📦 අයිතමය අනුව වාර්තාව").replace("📦 ", ""));
         addFilter(Texts.tr("අයිතමය"), item);
-        addFilter(Texts.tr("පස්වර්ඩ් ඇතුල් කරන්න"), new ManagerPassword(from, to));
+        addPassword(from, to);
         addDates(from, to);
         addButton(Texts.tr("වාර්තාව ලබාගන්න"), this::read);
     }
@@ -33,7 +33,7 @@ class ItemReport extends ReportScreen {
     private void read() {
         String code = codeOf(item);
         if (code.isEmpty()) {
-            Ui.message(getScene().getWindow(), "Please select an item");
+            Ui.message(Ui.windowOf(this), Texts.tr("භාණ්ඩයක් තෝරන්න"));
             return;
         }
         String first = Ui.dateOf(from);

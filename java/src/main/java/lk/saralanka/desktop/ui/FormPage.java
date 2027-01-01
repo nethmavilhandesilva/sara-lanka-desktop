@@ -4,6 +4,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -22,6 +23,7 @@ class FormPage extends ScrollPane {
         error.getStyleClass().add("error-box");
         error.setWrapText(true);
         showError(null);
+        card.setMaxHeight(Region.USE_PREF_SIZE);
         StackPane background = new StackPane(card);
         background.setAlignment(Pos.CENTER);
         setContent(background);

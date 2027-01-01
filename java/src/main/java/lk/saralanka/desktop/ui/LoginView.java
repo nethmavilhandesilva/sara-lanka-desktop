@@ -21,18 +21,15 @@ public class LoginView extends FormPage {
     private final TextField user = new TextField();
     private final PasswordField password = new PasswordField();
     private final PasswordField password2 = new PasswordField();
-    private final CheckBox remember = new CheckBox("Remember me");
+    private final CheckBox remember = new CheckBox(Texts.tr("මතක තබා ගන්න"));
     private final Button button = Ui.button(Texts.tr("පිවිසෙන්න"), this::logIn, "primary-button");
 
     /** @param showRegister opens the page for a new login */
     public LoginView(Session session, Settings settings, Runnable whenLoggedIn, Runnable showRegister) {
-        super(Shop.name(), Texts.tr("තොග කළමනාකරණ පද්ධතිය") + "\nVegetable & Fruit Stock System");
+        super(Shop.name(), Texts.tr("තොග කළමනාකරණ පද්ධතිය"));
         this.session = session;
         this.settings = settings;
         this.whenLoggedIn = whenLoggedIn;
-        user.setPromptText("Enter your user ID");
-        password.setPromptText("Enter your password");
-        password2.setPromptText("Enter your second password");
         user.setText(settings.get(Settings.REMEMBERED_USER, ""));
         remember.setSelected(!user.getText().isEmpty());
         button.setDefaultButton(true);
@@ -63,7 +60,7 @@ public class LoginView extends FormPage {
         button.setDisable(false);
         String token = Json.text(answer.getObject(), "token");
         if (token == null) {
-            showError("Invalid credentials");
+            showError(Texts.tr("පරිශීලක නාමය හෝ මුරපදය වැරදියි"));
             return;
         }
         settings.set(Settings.REMEMBERED_USER, remember.isSelected() ? user.getText().trim() : null);

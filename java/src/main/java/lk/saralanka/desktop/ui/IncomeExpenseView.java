@@ -10,6 +10,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import lk.saralanka.desktop.Session;
@@ -32,6 +33,7 @@ class IncomeExpenseView extends ScrollPane implements Screen {
 
     private static final int DAYS_TO_PAY = 30;
     private static final double LABEL_WIDTH = 170;
+    private static final double FIELD_HEIGHT = 40;
     private static final Map<String, String> OTHER_KINDS = new HashMap<>();
 
     static {
@@ -74,7 +76,7 @@ class IncomeExpenseView extends ScrollPane implements Screen {
     private final ToggleGroup modes = new ToggleGroup();
     private final CodeField customer = new CodeField(Texts.tr("ගෙණුම්කරු කේතය"), 260, "short_name", Texts.tr("කේතය"), "name", Texts.tr("නම"),
         this::find, record -> Json.textOrEmpty(record, "short_name"));
-    private final Label balance = Ui.label("", "yellow-text");
+    private final Label balance = Ui.label("", "amber-text");
     private final DatePicker dueDate = Ui.datePicker(null);
     private final TextField description = Ui.field("", 520, "entry-field");
     private final TextField amount = Ui.numeric(Ui.field("0.00", 200, "entry-field", "number-field"));
@@ -86,26 +88,28 @@ class IncomeExpenseView extends ScrollPane implements Screen {
     private final HBox dueRow = row(Texts.tr("ගෙවිය යුතු දිනය"), dueDate);
     private final HBox smsRow = row("SMS", phone, smsNote);
     private final RecordTable table = new RecordTable();
-    private final Label totals = Ui.label("", "white-text");
+    private final Label totals = Ui.label("", "strong-text");
 
     /** @param showLoanReport opens the report of all loans */
     IncomeExpenseView(Session session, Runnable showLoanReport) {
         this.session = session;
         setFitToWidth(true);
         getStyleClass().add("bill-page");
-        HBox head = new HBox(12, Ui.label(Texts.tr("ආදායම/වියදම"), "screen-title"), Ui.spacer(), Ui.button(Texts.tr("ණය වාර්තාව"), showLoanReport, "other-button"));
+        HBox head = new HBox(12, Ui.label(Texts.tr("ආදායම/වියදම"), "screen-title"), Ui.spacer(), Ui.button(Texts.tr("ණය වාර්තාව"), showLoanReport));
         head.setAlignment(Pos.CENTER_LEFT);
         buildTable();
-        VBox page = new VBox(14, head, buildModes(), customerRow, dueRow, row(Texts.tr("විස්තරය"), description), row(Texts.tr("මුදල"), amount, save), smsRow, note,
+        VBox page = new VBox(10, head, buildModes(), customerRow, dueRow, row(Texts.tr("විස්තරය"), description), row(Texts.tr("මුදල"), amount, save), smsRow, note,
             table, totals);
+        dueDate.setPrefHeight(FIELD_HEIGHT);
         page.getStyleClass().add("bill-form");
         setContent(page);
+        Ui.hideWhenEmpty(note);
         connectFields();
         choose(Mode.NEW_LOAN);
     }
 
     private static HBox row(String title, Node... nodes) {
-        Label label = Ui.label(title + " :", "white-text");
+        Label label = Ui.label(title, "strong-text");
         label.setMinWidth(LABEL_WIDTH);
         HBox row = new HBox(12, label);
         row.getChildren().addAll(nodes);
@@ -113,8 +117,8 @@ class IncomeExpenseView extends ScrollPane implements Screen {
         return row;
     }
 
-    private HBox buildModes() {
-        HBox buttons = new HBox(10);
+    private FlowPane buildModes() {
+        FlowPane buttons = new FlowPane(8, 8);
         for (Mode choice : Mode.values()) {
             ToggleButton button = new ToggleButton(Texts.tr(choice.title));
             button.getStyleClass().add("mode-button");
@@ -137,7 +141,7 @@ class IncomeExpenseView extends ScrollPane implements Screen {
             String due = Json.textOrEmpty(entry, "due_date");
             return Json.textOrEmpty(entry, "description") + (due.length() < 10 ? "" : " (" + Texts.tr("ගෙවිය යුතු") + " " + due.substring(0, 10) + ")");
         });
-        table.addColumn(Texts.tr("මුදල"), 120, entry -> (Json.number(entry, "amount") < 0 ? "- " : "+ ") + Ui.money(Math.abs(Json.number(entry, "amount"))));
+        table.addNumberColumn(Texts.tr("මුදල"), 120, entry -> (Json.number(entry, "amount") < 0 ? "- " : "+ ") + Ui.money(Math.abs(Json.number(entry, "amount"))));
         table.addColumn(Texts.tr("වේලා"), 130, entry -> Ui.localTime(Json.textOrEmpty(entry, "created_at")));
         table.addControls("", 110, entry -> Ui.button(Texts.tr("මකන්න"), () -> delete(entry), "delete-button"));
     }
@@ -347,7 +351,7 @@ class IncomeExpenseView extends ScrollPane implements Screen {
     }
 
     private void delete(JsonObject entry) {
-        if (Ui.confirm(getScene().getWindow(), Texts.tr("මෙම වාර්තාව මකන්නද?"))) {
+        if (Ui.confirm(Ui.windowOf(this), Texts.tr("මෙම වාර්තාව මකන්නද?") + "\n" + kindOf(entry) + " · Rs. " + Ui.money(Math.abs(Json.number(entry, "amount"))))) {
             session.save(() -> session.request("DELETE", "/customers-loans/" + Json.id(entry), null), answer -> {
                 readEntries();
                 customerChanged();

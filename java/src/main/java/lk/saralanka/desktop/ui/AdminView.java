@@ -85,10 +85,10 @@ class AdminView extends HBox implements Screen {
             SupplierBill bill = new SupplierBill(supplier, Json.objects(record, "details"), Json.number(Json.child(record, "profile"), "advance_amount"), 0,
                 Json.number(record, "loan"));
             Printout paper = SupplierThermalBill.layOut(bill, number, false, SupplierThermalBill.WIDTH_3_INCH);
-            if (!bill.getLines().isEmpty() && new BillPreview(getScene().getWindow(), paper, KeyCode.F4).showAndAsk()) {
+            if (!bill.getLines().isEmpty() && new BillPreview(Ui.windowOf(this), paper, KeyCode.F4).showAndAsk()) {
                 print(SupplierThermalBill.layOut(bill, number, false, SupplierThermalBill.WIDTH_3_INCH));
             }
-        }, problem -> Ui.message(getScene().getWindow(), problem.getMessage()));
+        }, problem -> Ui.message(Ui.windowOf(this), problem.getMessage()));
     }
 
     private static String encode(String value) {
@@ -96,9 +96,9 @@ class AdminView extends HBox implements Screen {
     }
 
     private void print(Printout paper) {
-        String problem = printer.print(paper, getScene().getWindow());
+        String problem = printer.print(paper, Ui.windowOf(this));
         if (problem != null) {
-            Ui.message(getScene().getWindow(), problem);
+            Ui.message(Ui.windowOf(this), problem);
         }
     }
 }

@@ -7,7 +7,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import lk.saralanka.desktop.Texts;
@@ -28,11 +28,12 @@ import java.util.stream.Collectors;
 class BillList extends VBox {
 
     private static final double WIDTH = 200;
+    private static final double SMALLEST_WIDTH = 160;
 
     private final boolean printed;
     private final Consumer<Entry> whenClicked;
     private final TextField search = Ui.upperCase(new TextField());
-    private final CheckBox creditOnly = new CheckBox();
+    private final CheckBox creditOnly = new CheckBox(Texts.tr("ණය (Credit)"));
     private final ListView<Entry> list = new ListView<>();
     private List<Entry> bills = List.of();
     private String selectedKey;
@@ -76,10 +77,12 @@ class BillList extends VBox {
         this.printed = printed;
         this.whenClicked = whenClicked;
         getStyleClass().add("bill-list");
-        setMinWidth(WIDTH);
+        getStyleClass().add(printed ? "printed-bills" : "unprinted-bills");
+        setMinWidth(SMALLEST_WIDTH);
+        setPrefWidth(WIDTH);
         setMaxWidth(WIDTH);
-        HBox title = new HBox(8, Ui.label(Texts.tr(printed ? "මුද්‍රණය කළ" : "මුද්‍රණය නොකළ"), "bill-list-title"));
-        title.setAlignment(Pos.CENTER);
+        FlowPane title = new FlowPane(10, 4, Ui.label(Texts.tr(printed ? "මුද්‍රණය කළ" : "මුද්‍රණය නොකළ"), "bill-list-title"));
+        title.setAlignment(Pos.CENTER_LEFT);
         if (printed) {
             creditOnly.setOnAction(event -> show());
             creditOnly.setFocusTraversable(false);

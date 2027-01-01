@@ -8,6 +8,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuButton;
@@ -35,9 +36,14 @@ public class MainView extends BorderPane {
     private final Runnable changeServer;
     private final Runnable shareBills;
     private final Runnable update;
-    private final Label date = Ui.label("", "business-date");
-    private final Menu printerMenu = new Menu("Printer");
+    private static final String OPEN = "open-screen";
+
+    private final Label date = Ui.label("");
+    private final Menu printerMenu = new Menu(Texts.tr("මුද්‍රකය"));
     private Screen screen = () -> { };
+    /** The button that leads to the screen in the middle; it is highlighted. */
+    private Labeled openButton;
+    private Button home;
     private BillingView billing;
 
     /**
@@ -55,7 +61,7 @@ public class MainView extends BorderPane {
         this.changeServer = changeServer;
         this.shareBills = shareBills;
         this.update = update;
-        setTop(new VBox(buildMenuBar(), buildTopBar()));
+        setTop(new VBox(buildInfoRow(), buildTopBar()));
         setBottom(buildBottomBar());
     }
 
@@ -71,6 +77,7 @@ public class MainView extends BorderPane {
 
     /** The billing screen is kept, so a line that is being typed is still there after a look at another screen. */
     private void showBilling() {
+        highlight(home);
         if (session.isAdmin()) {
             show(new AdminView(session, settings));
         } else {
@@ -97,6 +104,14 @@ public class MainView extends BorderPane {
         show(new IncomeExpenseView(session, () -> show(new LoanDetailReport(session, settings))));
     }
 
+    private void highlight(Labeled button) {
+        if (openButton != null) {
+            openButton.getStyleClass().remove(OPEN);
+        }
+        openButton = button;
+        openButton.getStyleClass().add(OPEN);
+    }
+
     /** Puts another screen in the middle. */
     private <T extends Node & Screen> void show(T next) {
         screen.stop();
@@ -110,21 +125,29 @@ public class MainView extends BorderPane {
     }
 
     private void showDayEnd() {
-        new DayEndDialog(getScene().getWindow(), session, logOut).show();
+        new DayEndDialog(Ui.windowOf(this), session, logOut).show();
     }
 
     private void showDate(JsonObject setting) {
-        date.setText(Json.textOrEmpty(setting, "value"));
+        date.setText(Texts.tr("පද්ධති දිනය") + ": " + Json.textOrEmpty(setting, "value"));
     }
 
     // ------------------------------------------------------------------ menus
 
+    /** The menus, and beside them the date, who is logged in and the language. On a Mac the menus are at the top of the screen. */
+    private HBox buildInfoRow() {
+        HBox row = new HBox(buildMenuBar(), Ui.spacer(), date, Ui.label(session.getUserName(), "strong-text"), languageButton("EN", true), languageButton("සිං", false));
+        row.getStyleClass().add("info-row");
+        row.getChildren().forEach(MainView::keepFocus);
+        return row;
+    }
+
     private MenuBar buildMenuBar() {
-        MenuItem quit = item("Quit", Platform::exit);
-        MenuItem share = item("Two cashiers: connect a second computer...", shareBills);
+        MenuItem quit = item(Texts.tr("වැඩසටහන වසන්න"), Platform::exit);
+        MenuItem share = item(Texts.tr("අයකැමියන් දෙදෙනෙක්: දෙවන පරිගණකය සම්බන්ධ කරන්න..."), shareBills);
         share.setDisable(shareBills == null);
-        Menu desktop = new Menu("Desktop", null, item("Unprinted lines...", this::showUnprinted), share, item("Change server or main computer...", changeServer),
-            new SeparatorMenuItem(), item("Look for a new version...", update), new SeparatorMenuItem(), quit);
+        Menu desktop = new Menu(Texts.tr("වැඩසටහන"), null, item(Texts.tr("මුද්‍රණය නොකළ පේළි..."), this::showUnprinted), share, item(Texts.tr("සේවාදායකය හෝ ප්‍රධාන පරිගණකය වෙනස් කරන්න..."), changeServer),
+            new SeparatorMenuItem(), item(Texts.tr("නව අනුවාදයක් සොයන්න..."), update), new SeparatorMenuItem(), quit);
         printerMenu.setOnShowing(event -> fillPrinterMenu());
         fillPrinterMenu();
         MenuBar bar = new MenuBar(desktop, printerMenu);
@@ -140,6 +163,7 @@ public class MainView extends BorderPane {
 
     private RadioMenuItem choice(String text, ToggleGroup group, String setting, String value, String current) {
         RadioMenuItem item = new RadioMenuItem(text);
+        item.setMnemonicParsing(false); // "_" belongs to the name of the printer
         item.setToggleGroup(group);
         item.setSelected(value.equals(current));
         item.setOnAction(event -> settings.set(setting, value));
@@ -152,51 +176,66 @@ public class MainView extends BorderPane {
         String currentMode = settings.get(Settings.PRINT_MODE, BillPrinter.MODE_DIRECT);
         String currentPrinter = settings.get(Settings.PRINTER, "");
         printerMenu.getItems().setAll(
-            choice("Print bills straight away", mode, Settings.PRINT_MODE, BillPrinter.MODE_DIRECT, currentMode),
-            choice("Show the print window", mode, Settings.PRINT_MODE, BillPrinter.MODE_DIALOG, currentMode), new SeparatorMenuItem(),
-            choice("Default printer of this computer", printer, Settings.PRINTER, "", currentPrinter));
+            choice(Texts.tr("බිල්පත් වහාම මුද්‍රණය කරන්න"), mode, Settings.PRINT_MODE, BillPrinter.MODE_DIRECT, currentMode),
+            choice(Texts.tr("මුද්‍රණ කවුළුව පෙන්වන්න"), mode, Settings.PRINT_MODE, BillPrinter.MODE_DIALOG, currentMode), new SeparatorMenuItem(),
+            choice(Texts.tr("මෙම පරිගණකයේ පෙරනිමි මුද්‍රකය"), printer, Settings.PRINTER, "", currentPrinter));
         Printer.getAllPrinters().forEach(p -> printerMenu.getItems().add(choice(p.getName(), printer, Settings.PRINTER, p.getName(), currentPrinter)));
     }
 
     private void showUnprinted() {
-        session.run(() -> new long[] {session.getApi().localCount(), session.getApi().unsentCount()}, counts -> Ui.message(getScene().getWindow(),
-            counts[0] + " unprinted bill line(s) in SQLite\nNot in the hosted database yet: " + counts[1] + "\n\n"
-                + (shareBills == null ? "Second computer. Main computer: " + settings.get(Settings.MAIN_HOST, "-") : "Server: " + settings.get(Settings.BACKEND_URL, "-")) + "\nData folder: " + settings.getFolder()), problem -> Ui.message(getScene().getWindow(), problem.getMessage()));
+        session.run(() -> new long[] {session.getApi().localCount(), session.getApi().unsentCount()}, counts -> Ui.message(Ui.windowOf(this),
+            Texts.tr("මුද්‍රණය නොකළ පේළි") + ": " + counts[0] + "\n" + Texts.tr("තවම සේවාදායකයට නොයැවූ පේළි") + ": " + counts[1] + "\n\n"
+                + (shareBills == null ? Texts.tr("ප්‍රධාන පරිගණකය") + ": " + settings.get(Settings.MAIN_HOST, "-")
+                    : Texts.tr("සේවාදායකය") + ": " + settings.get(Settings.BACKEND_URL, "-"))
+                + "\n" + Texts.tr("දත්ත ෆෝල්ඩරය") + ": " + settings.getFolder()), problem -> Ui.message(Ui.windowOf(this), problem.getMessage()));
     }
 
     // ------------------------------------------------------------------ bars
 
     private MenuButton buildMasterMenu() {
-        MenuButton menu = new MenuButton(Texts.tr("ප්‍රධාන ගොනුව"), null, item(Texts.tr("පාරිභෝගිකයින්"), () -> show(new CustomersView(session))),
-            item(Texts.tr("භාණ්ඩ"), () -> show(new ItemsView(session))), item(Texts.tr("සැපයුම්කරුවන්"), this::showSuppliers),
-            item(Texts.tr("කොමිස් මුදල්"), () -> show(new CommissionsView(session, this::showBilling))),
-            item(Texts.tr("ප්‍රින්ට් කළ වාර්තා"), () -> show(new PrintedSalesReport(session, settings))), new SeparatorMenuItem(),
-            item(Texts.tr("ණය වාර්තාව"), () -> show(new LoanListReport(session, settings))));
+        MenuButton menu = new MenuButton(Texts.tr("ප්‍රධාන ගොනුව"));
+        menu.getItems().addAll(masterItem(menu, "පාරිභෝගිකයින්", () -> show(new CustomersView(session))), masterItem(menu, "භාණ්ඩ", () -> show(new ItemsView(session))),
+            masterItem(menu, "සැපයුම්කරුවන්", this::showSuppliers), masterItem(menu, "කොමිස් මුදල්", () -> show(new CommissionsView(session, this::showBilling))),
+            masterItem(menu, "ප්‍රින්ට් කළ වාර්තා", () -> show(new PrintedSalesReport(session, settings))), new SeparatorMenuItem(),
+            masterItem(menu, "ණය වාර්තාව", () -> show(new LoanListReport(session, settings))));
         menu.setMinWidth(USE_PREF_SIZE);
         menu.getStyleClass().add("bar-button");
         return menu;
     }
 
-    private static Button greenButton(String text, Runnable action) {
-        return Ui.button(Texts.tr(text), action, "bar-button", "green-button");
+    private MenuItem masterItem(MenuButton menu, String text, Runnable open) {
+        return item(Texts.tr(text), () -> {
+            highlight(menu);
+            open.run();
+        });
+    }
+
+    /** A button of the bars that opens a screen. */
+    private Button screenButton(String text, Runnable open) {
+        Button button = Ui.button(Texts.tr(text), () -> { }, "bar-button");
+        button.setOnAction(event -> {
+            highlight(button);
+            open.run();
+        });
+        return button;
     }
 
     /** On a narrow screen the buttons that do not fit go to a second line. */
     private FlowPane buildTopBar() {
-        FlowPane bar = new FlowPane(5, 4, Ui.label(Shop.name(), "shop-name"), buildMasterMenu());
-        if (session.isAdmin()) {
-            bar.getChildren().add(greenButton("මුල් පිටුව", this::showBilling));
-        }
+        home = screenButton("මුල් පිටුව", this::showBilling);
+        FlowPane bar = new FlowPane(4, 4, Ui.label(Shop.name(), "shop-name"), buildMasterMenu(), home);
         if (!session.isAdmin()) {
-            bar.getChildren().addAll(greenButton("මුල් පිටුව", this::showBilling), greenButton("ණය දීම/ගැනීම", this::showLoans),
-                greenButton("සැපයුම්කරු බිල්පත්", this::showSupplierBills), greenButton("දින අවසාන ක්‍රියාවලිය", this::showDayEnd),
-                paperChoice());
+            bar.getChildren().addAll(screenButton("ණය දීම/ගැනීම", this::showLoans), screenButton("සැපයුම්කරු බිල්පත්", this::showSupplierBills),
+                Ui.button(Texts.tr("දින අවසාන ක්‍රියාවලිය"), this::showDayEnd, "bar-button"), paperChoice());
         }
-        bar.getChildren().addAll(date, Ui.button(Texts.tr("ආදායම/වියදම"), this::showIncomeExpenses, "bar-button", "yellow-button"),
-            Ui.button("SMS", () -> show(new SmsSettingsView(session)), "bar-button"),
-            Ui.button(Texts.tr("ඊමේල්"), () -> show(new EmailSettingsView(session)), "bar-button"), languageButton("EN", true), languageButton("සිං", false), Ui.button("Logout", logOut, "bar-button"));
+        bar.getChildren().addAll(screenButton("ආදායම/වියදම", this::showIncomeExpenses), screenButton("SMS", () -> show(new SmsSettingsView(session))),
+            screenButton("ඊමේල්", () -> show(new EmailSettingsView(session))), Ui.button(Texts.tr("ඉවත් වන්න"), logOut, "bar-button"));
+        return finish(bar, "top-bar");
+    }
+
+    private static FlowPane finish(FlowPane bar, String styleClass) {
         bar.setAlignment(Pos.CENTER_LEFT);
-        bar.getStyleClass().add("top-bar");
+        bar.getStyleClass().add(styleClass);
         bar.getChildren().forEach(MainView::keepFocus);
         return bar;
     }
@@ -223,23 +262,17 @@ public class MainView extends BorderPane {
                 Texts.setEnglish(english);
                 reopen.run();
             }
-        }, "bar-button", Texts.isEnglish() == english ? "chosen-button" : "other-button");
+        }, "language-button", Texts.isEnglish() == english ? "chosen-button" : "other-button");
     }
 
-    private static Button link(String text, Runnable action) {
-        return Ui.button(Texts.tr(text), action, "link-button");
-    }
-
-    private HBox buildBottomBar() {
-        HBox bar = new HBox(30, link("එළවළු", () -> show(new ItemReport(session, settings))), link("බර මත", () -> show(new WeightReport(session, settings))),
-            link("වෙනස් කිරීම", () -> show(new AdjustmentReport(session, settings))),
-            link("ආදායම් / වියදම්", () -> show(new FinancialReport(session, settings))),
-            link("විකුණුම් වාර්තාව", () -> show(new SalesReport(session, settings))), link("සැපයුම් ලාභ", () -> show(new ProfitReport(session, settings))),
-            link("සැපයුම් වාර්තාව", () -> show(new SupplierSalesReport(session, settings))),
-            link("මිල එකතුව", () -> show(new PriceSummary(session, settings))));
-        bar.setAlignment(Pos.CENTER_LEFT);
-        bar.getStyleClass().add("bottom-bar");
-        bar.getChildren().forEach(MainView::keepFocus);
-        return bar;
+    private FlowPane buildBottomBar() {
+        FlowPane bar = new FlowPane(4, 4, Ui.label(Texts.tr("වාර්තා") + ":"), screenButton("එළවළු", () -> show(new ItemReport(session, settings))),
+            screenButton("බර මත", () -> show(new WeightReport(session, settings))), screenButton("වෙනස් කිරීම", () -> show(new AdjustmentReport(session, settings))),
+            screenButton("ආදායම් / වියදම්", () -> show(new FinancialReport(session, settings))),
+            screenButton("විකුණුම් වාර්තාව", () -> show(new SalesReport(session, settings))),
+            screenButton("සැපයුම් ලාභ", () -> show(new ProfitReport(session, settings))),
+            screenButton("සැපයුම් වාර්තාව", () -> show(new SupplierSalesReport(session, settings))),
+            screenButton("මිල එකතුව", () -> show(new PriceSummary(session, settings))));
+        return finish(bar, "bottom-bar");
     }
 }

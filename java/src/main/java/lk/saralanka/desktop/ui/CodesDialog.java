@@ -7,6 +7,7 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
+import lk.saralanka.desktop.Texts;
 import lk.saralanka.desktop.data.Json;
 
 import java.util.List;
@@ -17,20 +18,21 @@ class CodesDialog extends Dialog<JsonObject> {
 
     private static final double WIDTH = 320;
 
-    private final TextField supplier = Ui.upperCase(Ui.field("e.g., SUP001 (leave empty to skip)", WIDTH));
-    private final TextField customer = Ui.upperCase(Ui.field("e.g., CUST001 (leave empty to skip)", WIDTH));
+    private final TextField supplier = Ui.upperCase(Ui.field(Texts.tr("වෙනස් නොකරන්නේ නම් හිස්ව තබන්න"), WIDTH));
+    private final TextField customer = Ui.upperCase(Ui.field(Texts.tr("වෙනස් නොකරන්නේ නම් හිස්ව තබන්න"), WIDTH));
 
     CodesDialog(Window owner, List<JsonObject> lines) {
         initOwner(owner);
-        setTitle("Bulk Update Transactions");
-        setHeaderText("Supplier: " + listOf(lines, "supplier_code") + "\nItem: " + listOf(lines, "item_name") + "\nCustomer: " + listOf(lines, "customer_code")
-            + "\nSelected: " + lines.size());
+        setTitle(Texts.tr("කේත වෙනස් කරන්න"));
+        setHeaderText(Texts.tr("සැපයුම්කරු") + ": " + listOf(lines, "supplier_code") + "\n" + Texts.tr("භාණ්ඩය") + ": " + listOf(lines, "item_name") + "\n" + Texts.tr("ගනුදෙනුකරු") + ": " + listOf(lines, "customer_code")
+            + "\n" + Texts.tr("තෝරාගත් පේළි") + ": " + lines.size());
         getDialogPane().setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
-        getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        getDialogPane().setContent(new VBox(8, Ui.label("New Supplier Code (Optional)"), supplier, Ui.label("New Customer Code (Optional)"), customer));
-        Node ok = getDialogPane().lookupButton(ButtonType.OK);
+        ButtonType okType = Ui.okButton();
+        getDialogPane().getButtonTypes().addAll(okType, Ui.cancelButton());
+        getDialogPane().setContent(new VBox(8, Ui.label(Texts.tr("නව සැපයුම්කරු කේතය")), supplier, Ui.label(Texts.tr("නව පාරිභෝගික කේතය")), customer));
+        Node ok = getDialogPane().lookupButton(okType);
         ok.disableProperty().bind(supplier.textProperty().isEmpty().and(customer.textProperty().isEmpty()));
-        setResultConverter(button -> button == ButtonType.OK ? codes() : null);
+        setResultConverter(button -> button == okType ? codes() : null);
         setOnShown(event -> supplier.requestFocus());
     }
 

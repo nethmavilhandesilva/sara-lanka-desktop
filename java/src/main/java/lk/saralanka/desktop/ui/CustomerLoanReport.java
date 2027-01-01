@@ -20,7 +20,7 @@ class CustomerLoanReport extends ReportScreen {
     CustomerLoanReport(Session session, Settings settings) {
         super(session, settings, Texts.tr("📄 පාරිභෝගික ණය වාර්තාව").replace("📄 ", ""));
         addFilter(Texts.tr("ගැනුම්කරු තෝරන්න"), customer);
-        addFilter(Texts.tr("මුරපදය (Password)"), new ManagerPassword(from, to));
+        addPassword(from, to);
         addDates(from, to);
         addButton(Texts.tr("වාර්තාව පෙන්වන්න"), this::read);
     }
@@ -33,7 +33,7 @@ class CustomerLoanReport extends ReportScreen {
     private void read() {
         String code = codeOf(customer);
         if (code.isEmpty()) {
-            Ui.message(getScene().getWindow(), Texts.tr("කරුණාකර ගැනුම්කරු තෝරන්න"));
+            Ui.message(Ui.windowOf(this), Texts.tr("කරුණාකර ගැනුම්කරු තෝරන්න"));
             return;
         }
         JsonObject filter = Json.object("customer_short_name", code, "start_date", Ui.dateOf(from), "end_date", Ui.dateOf(to));

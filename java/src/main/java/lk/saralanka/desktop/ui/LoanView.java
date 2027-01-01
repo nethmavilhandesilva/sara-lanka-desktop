@@ -47,6 +47,7 @@ class LoanView extends ScrollPane implements Screen {
     /** The kinds with the words of the screen; the words are also the usual description. */
     private static final Map<String, String> KINDS = new LinkedHashMap<>();
     private static final double FIELD_WIDTH = 190;
+    private static final double FIELD_HEIGHT = 40;
 
     static {
         KINDS.put(CUSTOMER_OLD, "වෙළෙන්දාගේ ලාද පරණ නය");
@@ -55,7 +56,7 @@ class LoanView extends ScrollPane implements Screen {
         KINDS.put(FARMER_TODAY, "ගොවියා අද දින නය ගැනීම");
         KINDS.put(INCOME, "වෙනත් ලාභීම/ආදායම්");
         KINDS.put(EXPENSE, "වි‍යදම්");
-        KINDS.put(RETURNS, "Returns");
+        KINDS.put(RETURNS, "ආපසු පැමිණි");
     }
 
     private final Session session;
@@ -66,11 +67,11 @@ class LoanView extends ScrollPane implements Screen {
 
     private final ToggleGroup kind = new ToggleGroup();
     private final ToggleGroup way = new ToggleGroup();
-    private final RadioButton cash = new RadioButton("Cash");
-    private final RadioButton cheque = new RadioButton("Cheque");
-    private final CodeField customer = new CodeField("-- Select Customer --", FIELD_WIDTH, "short_name", Texts.tr("කේතය"), "name", Texts.tr("නම"),
+    private final RadioButton cash = new RadioButton(Texts.tr("මුදල් (Cash)"));
+    private final RadioButton cheque = new RadioButton(Texts.tr("චෙක්පත් (Cheque)"));
+    private final CodeField customer = new CodeField(Texts.tr("ගෙණුම්කරු කේතය"), FIELD_WIDTH, "short_name", Texts.tr("කේතය"), "name", Texts.tr("නම"),
         text -> find(customers, "short_name", text), record -> Json.textOrEmpty(record, "short_name"));
-    private final CodeField farmer = new CodeField("-- Select Farmer --", FIELD_WIDTH, "code", Texts.tr("කේතය"), "name", Texts.tr("නම"),
+    private final CodeField farmer = new CodeField(Texts.tr("කේතය"), FIELD_WIDTH, "code", Texts.tr("කේතය"), "name", Texts.tr("නම"),
         text -> find(suppliers, "code", text), record -> Json.textOrEmpty(record, "code"));
     private final TextField billNo = Ui.field("", FIELD_WIDTH, "entry-field");
     private final TextField amount = Ui.numeric(Ui.field("", FIELD_WIDTH, "entry-field", "number-field"));
@@ -80,20 +81,20 @@ class LoanView extends ScrollPane implements Screen {
     private final TextField bank = Ui.field("", FIELD_WIDTH, "entry-field");
     private final TextField phone = Ui.field(Texts.tr("දුරකථන අංකය"), 240, "entry-field");
     private final Label limitNote = Ui.label("", "red-text");
-    private final Label totalNote = Ui.label("", "white-text");
-    private final Label smsNote = Ui.label("", "yellow-text");
+    private final Label totalNote = Ui.label("", "strong-text");
+    private final Label smsNote = Ui.label("", "amber-text");
     private final Label answerNote = Ui.label("", "green-text");
-    private final Button save = Ui.button("Add", this::save, "primary-button");
-    private final Button cancel = Ui.button("Cancel", () -> clear(description.getEditor().getText()), "other-button");
+    private final Button save = Ui.button("", this::save, "primary-button");
+    private final Button cancel = Ui.button(Texts.tr("අවලංගු කරන්න"), () -> clear(description.getEditor().getText()));
     private final RecordTable table = new RecordTable();
 
-    private final HBox wayRow = row(Ui.label(Texts.tr("ගෙවීමේ ක්‍රමය:"), "white-text"), cash, cheque);
+    private final HBox wayRow = row(Ui.label(Texts.tr("ගෙවීමේ ක්‍රමය:"), "strong-text"), cash, cheque);
     private final VBox customerBox = field(Texts.tr("ගෙණුම්කරු"), customer);
     private final VBox farmerBox = field(Texts.tr("ගොවියා"), farmer);
     private final VBox billBox = field(Texts.tr("බිල් අං"), billNo);
-    private final HBox amountRow = row(field(Texts.tr("මුදල"), amount), field(Texts.tr("විස්තරය"), description), totalNote);
+    private final HBox amountRow = row(field(Texts.tr("මුදල"), amount), field(Texts.tr("විස්තරය"), description));
     private final HBox chequeRow = row(field(Texts.tr("දිනය"), chequeDate), field(Texts.tr("අංකය"), chequeNo), field(Texts.tr("බැංකුව"), bank));
-    private final HBox smsRow = row(smsNote, phone);
+    private final HBox smsRow = row(phone, smsNote);
 
     /** @param showReport opens the report of one customer's loans */
     LoanView(Session session, Runnable showReport) {
@@ -113,37 +114,47 @@ class LoanView extends ScrollPane implements Screen {
         kind.selectToggle(kind.getToggles().get(0));
         description.setEditable(true);
         description.setPrefWidth(360);
+        description.setPrefHeight(FIELD_HEIGHT);
+        chequeDate.setPrefHeight(FIELD_HEIGHT);
         buildTable();
-        VBox page = new VBox(14, Ui.label(Texts.tr("ණය කළමනාකරණ පුවරුව"), "screen-title"), kinds, wayRow, row(customerBox, farmerBox, billBox), amountRow, limitNote,
-            chequeRow, smsRow, row(save, cancel, Ui.button(Texts.tr("ණය වාර්තාව"), showReport, "other-button"), answerNote), Ui.label(Texts.tr("අදේණු ණය වාර්තා"), "screen-title"), table);
+        VBox page = new VBox(10, Ui.label(Texts.tr("ණය කළමනාකරණ පුවරුව"), "screen-title"), kinds, wayRow, row(customerBox, farmerBox, billBox, totalNote), amountRow, limitNote,
+            chequeRow, smsRow, row(save, cancel, Ui.button(Texts.tr("ණය වාර්තාව"), showReport), answerNote), Ui.label(Texts.tr("අදේණු ණය වාර්තා"), "screen-title"), table);
         page.getStyleClass().add("bill-form");
         setContent(page);
         connectFields();
+        Ui.hideWhenEmpty(limitNote);
         showFields();
         suggestDescription();
+        showSmsNote();
     }
 
     private static HBox row(Node... nodes) {
-        HBox row = new HBox(14, nodes);
+        HBox row = new HBox(12, nodes);
         row.setAlignment(Pos.BOTTOM_LEFT);
         return row;
     }
 
     private static VBox field(String title, Node field) {
-        return new VBox(4, Ui.label(title, "white-text"), field);
+        return Ui.named(title, field);
     }
 
     private void buildTable() {
         table.addColumn(Texts.tr("විස්තරය"), 260, "description");
-        table.addColumn(Texts.tr("මුදල"), 110, "display_amount");
+        table.addNumberColumn(Texts.tr("මුදල"), 110, loan -> Json.textOrEmpty(loan, "display_amount"));
         table.addColumn(Texts.tr("විලා"), 90, "customer_short_name");
-        table.addColumn(Texts.tr("වර්ගය"), 100, "loan_type");
-        table.addColumn(Texts.tr("බිල්පත් අං"), 80, loan -> Json.textOrEmpty(loan, "bill_no").isEmpty() ? "-" : Json.text(loan, "bill_no"));
+        table.addColumn(Texts.tr("වර්ගය"), 300, LoanView::kindOf);
+        table.addColumn(Texts.tr("බිල්පත් අං"), 80, loan -> Json.textOrEmpty(loan, "bill_no"));
         table.addControls(Texts.tr("ක්‍රියා"), 190, loan -> {
             HBox buttons = new HBox(6, Ui.button(Texts.tr("සංස්කරණය"), () -> edit(loan), "small-button"), Ui.button(Texts.tr("මකන්න"), () -> delete(loan), "delete-button"));
             buttons.setAlignment(Pos.CENTER);
             return buttons;
         });
+    }
+
+    /** The kind in the words of the buttons above. */
+    private static String kindOf(JsonObject loan) {
+        String type = Json.textOrEmpty(loan, "loan_type");
+        return Texts.tr(KINDS.getOrDefault(type, type));
     }
 
     /** One letter finds codes that start with it, more letters codes that contain them. */
@@ -243,7 +254,7 @@ class LoanView extends ScrollPane implements Screen {
         Ui.setShown(chequeRow, isSettling() && cheque.isSelected());
         Ui.setShown(save, !isReturn);
         Ui.setShown(cancel, editing != null);
-        save.setText(editing == null ? "Add" : "Update Loan");
+        save.setText(Texts.tr(editing == null ? "එක් කරන්න" : "යාවත්කාලීන කරන්න"));
         if (EXPENSE.equals(kind())) {
             description.getItems().setAll("Petrol", "Diesel", Texts.tr("වෙනත් වියදම්"));
         } else {
@@ -281,7 +292,7 @@ class LoanView extends ScrollPane implements Screen {
     private void checkLimit() {
         double limit = isCustomerLoan() ? Json.number(person(), "credit_limit") : 0;
         boolean isTooMuch = limit > 0 && Json.number(amount.getText()) > limit;
-        limitNote.setText(isTooMuch ? "Amount exceeds credit limit!" : "");
+        limitNote.setText(isTooMuch ? Texts.tr("මුදල ණය සීමාව ඉක්මවයි!") : "");
         save.setDisable(isTooMuch);
     }
 
@@ -297,9 +308,9 @@ class LoanView extends ScrollPane implements Screen {
             : known != null ? "/customers/" + Json.id(known) + "/loans-total" : "/customers-loans-total-by-name?name=" + encoded;
         session.run(() -> session.request("GET", address, null).getObject(), answer -> {
             if (code.equals(personCode())) {
-                totalNote.setText("(Total Loans: " + Ui.money(Math.abs(Json.number(answer, "total_amount"))) + ")");
+                totalNote.setText(Texts.tr("මුළු ණය") + ": Rs. " + Ui.money(Math.abs(Json.number(answer, "total_amount"))));
             }
-        }, problem -> totalNote.setText("(Could not fetch total loans)"));
+        }, problem -> totalNote.setText(Texts.tr("මුළු ණය") + ": " + Texts.tr("කියවිය නොහැක")));
     }
 
     // ------------------------------------------------------------------ SMS
@@ -355,13 +366,14 @@ class LoanView extends ScrollPane implements Screen {
             start();
         }, problem -> {
             save.setDisable(false);
-            Ui.message(getScene().getWindow(), problem.getMessage());
+            Ui.message(Ui.windowOf(this), problem.getMessage());
         });
     }
 
     /** Empties the form. Kind, way of payment and description stay for the next entry. */
     private void clear(String keptDescription) {
         editing = null;
+        table.setMarked(null);
         customer.setChosen(null);
         farmer.setChosen(null);
         for (TextField field : List.of(billNo, amount, chequeNo, bank, phone)) {
@@ -376,6 +388,7 @@ class LoanView extends ScrollPane implements Screen {
 
     private void edit(JsonObject loan) {
         editing = loan;
+        table.setMarked(Json.id(loan));
         kind.getToggles().stream().filter(toggle -> toggle.getUserData().equals(Json.text(loan, "loan_type"))).findFirst().ifPresent(kind::selectToggle);
         way.selectToggle("cheque".equals(Json.text(loan, "settling_way")) ? cheque : cash);
         if (isFarmerLoan()) {
@@ -398,9 +411,9 @@ class LoanView extends ScrollPane implements Screen {
     }
 
     private void delete(JsonObject loan) {
-        if (Ui.confirm(getScene().getWindow(), "Are you sure you want to delete this record?")) {
+        if (Ui.confirm(Ui.windowOf(this), Texts.tr("මෙම වාර්තාව මකන්නද?") + "\n" + Json.textOrEmpty(loan, "description") + " · Rs. " + Json.textOrEmpty(loan, "display_amount"))) {
             session.save(() -> session.request("DELETE", "/customers-loans/" + Json.id(loan), null), answer -> start(),
-                problem -> Ui.message(getScene().getWindow(), "Failed to delete record.\n" + problem.getMessage()));
+                problem -> Ui.message(Ui.windowOf(this), Texts.tr("මැකීම අසාර්ථකයි.") + "\n" + problem.getMessage()));
         }
     }
 }

@@ -13,6 +13,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.transform.Scale;
 import javafx.stage.Window;
 import lk.saralanka.desktop.Settings;
+import lk.saralanka.desktop.Texts;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,11 +63,11 @@ class BillPrinter {
         Printer printer = chosenPrinter();
         String chosenName = settings.get(Settings.PRINTER, "");
         if (printer == null) {
-            return chosenName.isEmpty() ? "No printer is installed on this computer." : "The chosen printer \"" + chosenName + "\" was not found.";
+            return chosenName.isEmpty() ? Texts.tr("මෙම පරිගණකයේ මුද්‍රකයක් ස්ථාපනය කර නැත.") : Texts.tr("තෝරාගත් මුද්‍රකය හමු නොවීය:") + " " + chosenName;
         }
         PrinterJob job = PrinterJob.createPrinterJob(printer);
         if (job == null) {
-            return "The printer \"" + printer.getName() + "\" cannot be used.";
+            return Texts.tr("මෙම මුද්‍රකය භාවිතා කළ නොහැක:") + " " + printer.getName();
         }
         job.getJobSettings().setJobName(bill.getName());
         job.getJobSettings().setPageLayout(pageLayout(printer));
@@ -77,10 +78,10 @@ class BillPrinter {
         for (Region page : pages(bill, job.getJobSettings().getPageLayout())) {
             if (!job.printPage(page)) {
                 job.cancelJob();
-                return "The printer \"" + job.getPrinter().getName() + "\" did not take the bill.";
+                return Texts.tr("මුද්‍රකය බිල භාර ගත්තේ නැත:") + " " + job.getPrinter().getName();
             }
         }
-        return job.endJob() ? null : "The bill could not be sent to the printer.";
+        return job.endJob() ? null : Texts.tr("බිල මුද්‍රකයට යැවීමට නොහැකි විය.");
     }
 
     private Printer chosenPrinter() {

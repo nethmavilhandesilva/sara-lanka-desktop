@@ -98,7 +98,8 @@ class BillPrinting {
             whenPrinted.run();
             String problem = printer.print(printer.layOut(bill), window);
             if (problem != null) {
-                Ui.message(window, "The bill was saved but not printed on paper. Check the printer, then print it again from the printed list.\n\n" + problem);
+                Ui.message(window, Texts.tr("බිල සුරැකිණි, නමුත් කඩදාසියේ මුද්‍රණය වුණේ නැත. මුද්‍රකය පරීක්ෂා කර, මුද්‍රණය කළ ලැයිස්තුවෙන් නැවත මුද්‍රණය කරන්න.")
+                    + "\n\n" + problem);
             }
             confirm(numbered.printToken);
             announcer.announce(bill.getTotal());

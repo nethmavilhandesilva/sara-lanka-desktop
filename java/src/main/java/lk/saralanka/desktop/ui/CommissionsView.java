@@ -31,7 +31,7 @@ class CommissionsView extends HBox implements Screen {
     private static final String ADDRESS = "/supplier-commissions";
     private static final String PER_KG = "Q";
     private static final String PERCENT = "S";
-    private static final double BUTTON_WIDTH = 130;
+    private static final double BUTTON_WIDTH = 150;
 
     private final Session session;
     private List<JsonObject> commissions = List.of();
@@ -45,7 +45,7 @@ class CommissionsView extends HBox implements Screen {
     private final TextField value = Ui.numeric(Ui.field("", 110));
     private final RadioButton perKg = new RadioButton(Texts.tr("බර මත"));
     private final RadioButton percent = new RadioButton(Texts.tr("විකුණුම් මත"));
-    private final Label unit = Ui.label("", "white-text");
+    private final Label unit = Ui.label("", "strong-text");
     private final Label note = Ui.label("");
     private final RecordTable table = new RecordTable();
     private final Button add = sideButton("එකතු", this::save);
@@ -63,13 +63,13 @@ class CommissionsView extends HBox implements Screen {
             value.requestFocus();
         });
         buildTable();
-        HBox names = row(Ui.label(Texts.tr("කෙ නම") + " :", "white-text"), code, Ui.label(Texts.tr("නම") + " :", "white-text"), name,
-            Ui.label(Texts.tr("කෙ අකුර") + " :", "white-text"), shortKey);
-        VBox form = new VBox(12, names, row(perKg, percent, value, unit), note, table);
+        HBox names = row(Ui.label(Texts.tr("කෙ නම"), "strong-text"), code, Ui.label(Texts.tr("නම"), "strong-text"), name,
+            Ui.label(Texts.tr("කෙ අකුර"), "strong-text"), shortKey);
+        VBox form = new VBox(12, Ui.label(Texts.tr("කොමිස් මුදල්"), "master-title"), names, row(perKg, percent, value, unit), note, table);
         HBox.setHgrow(form, Priority.ALWAYS);
         VBox buttons = new VBox(8, add, change, delete, sideButton("ආපසු", this::clear), sideButton("අවසන්", close));
-        form.getStyleClass().add("commission-form");
-        buttons.getStyleClass().add("commission-form");
+        form.getStyleClass().add("card");
+        buttons.getStyleClass().add("card");
         getStyleClass().add("master-page");
         getChildren().addAll(form, buttons);
         code.textProperty().addListener((property, before, text) -> showMatching());
@@ -100,7 +100,7 @@ class CommissionsView extends HBox implements Screen {
     private void buildTable() {
         table.setScrolling();
         VBox.setVgrow(table, Priority.ALWAYS);
-        table.addColumn("", 30, commission -> commission == selected ? "▶" : "");
+        table.addControls("", 30, commission -> Ui.label(commission == selected ? "▶" : ""));
         table.addColumn(Texts.tr("කෙ නම"), 120, "supplier_code");
         table.addColumn(Texts.tr("නම"), 220, "supplier_name");
         table.addColumn(Texts.tr("කෙ අකුර"), 90, "short_key");
@@ -108,7 +108,7 @@ class CommissionsView extends HBox implements Screen {
             String type = Json.textOrEmpty(commission, "commission_type");
             return type + " - " + Texts.tr(PERCENT.equals(type) ? "විකුණුම් මත" : "බර මත");
         });
-        table.addColumn(Texts.tr("කොමිස්"), 120, commission -> valueOf(commission) + " " + unitOf(Json.text(commission, "commission_type")));
+        table.addNumberColumn(Texts.tr("කොමිස්"), 120, commission -> valueOf(commission) + " " + unitOf(Json.text(commission, "commission_type")));
         table.setWhenClicked(this::select);
     }
 
@@ -150,7 +150,7 @@ class CommissionsView extends HBox implements Screen {
 
     private void showNote(String text, boolean isGood) {
         note.setText(text);
-        note.getStyleClass().setAll("label", isGood ? "white-text" : "error-box");
+        note.getStyleClass().setAll("label", isGood ? "master-note" : "error-box");
         Ui.setShown(note, !text.isEmpty());
     }
 
@@ -174,7 +174,7 @@ class CommissionsView extends HBox implements Screen {
         add.setDisable(selected != null || saving);
         change.setDisable(selected == null || saving);
         delete.setDisable(selected == null || saving);
-        table.refresh();
+        table.setMarked(selected == null ? null : Json.id(selected));
     }
 
     private void empty() {
@@ -219,7 +219,7 @@ class CommissionsView extends HBox implements Screen {
     }
 
     private void delete() {
-        if (Ui.confirm(getScene().getWindow(), code.getText() + ": " + Texts.tr("මෙම කොමිස් සැකසුම මකන්නද?"))) {
+        if (Ui.confirm(Ui.windowOf(this), code.getText() + ": " + Texts.tr("මෙම කොමිස් සැකසුම මකන්නද?"))) {
             String address = ADDRESS + "/" + Json.id(selected);
             send(() -> session.request("DELETE", address, null), Texts.tr("මකා දැමුවා."));
         }
