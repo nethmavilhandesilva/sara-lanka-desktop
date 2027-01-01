@@ -43,9 +43,6 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "Sara-Lanka-Desktop-Setup.${ext}"
     },
-    "toolsets": {
-      "nsis": "1.2.1"
-    },
     "publish": {
       "provider": "github",
       "owner": "nethmavilhandesilva",
