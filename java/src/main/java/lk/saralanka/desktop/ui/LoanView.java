@@ -146,7 +146,7 @@ class LoanView extends ScrollPane implements Screen {
         table.addColumn(Texts.tr("විලා"), 90, "customer_short_name");
         table.addColumn(Texts.tr("වර්ගය"), 300, LoanView::kindOf);
         table.addColumn(Texts.tr("බිල්පත් අං"), 80, loan -> Json.textOrEmpty(loan, "bill_no"));
-        table.addControls(Texts.tr("ක්‍රියා"), 190, loan -> {
+        table.addControls(Texts.tr("ක්‍රියා"), 206, loan -> {
             HBox buttons = new HBox(6, Ui.button(Texts.tr("සංස්කරණය"), () -> edit(loan), "edit-button"), Ui.button(Texts.tr("මකන්න"), () -> delete(loan), "delete-button"));
             buttons.setAlignment(Pos.CENTER);
             return buttons;
