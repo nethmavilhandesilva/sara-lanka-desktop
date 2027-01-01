@@ -94,12 +94,13 @@ class IncomeExpenseView extends ScrollPane implements Screen {
     IncomeExpenseView(Session session, Runnable showLoanReport) {
         this.session = session;
         setFitToWidth(true);
-        getStyleClass().add("bill-page");
-        HBox head = new HBox(12, Ui.label(Texts.tr("ආදායම/වියදම"), "screen-title"), Ui.spacer(), Ui.button(Texts.tr("ණය වාර්තාව"), showLoanReport));
+        getStyleClass().addAll("bill-page", "income-page");
+        HBox head = new HBox(12, Ui.label(Texts.tr("ආදායම/වියදම"), "screen-title"), Ui.spacer(), Ui.button(Texts.tr("ණය වාර්තාව"), showLoanReport, "amber-button"));
         head.setAlignment(Pos.CENTER_LEFT);
         buildTable();
-        VBox page = new VBox(10, head, buildModes(), customerRow, dueRow, row(Texts.tr("විස්තරය"), description), row(Texts.tr("මුදල"), amount, save), smsRow, note,
-            table, totals);
+        VBox form = new VBox(10, customerRow, dueRow, row(Texts.tr("විස්තරය"), description), row(Texts.tr("මුදල"), amount, save), smsRow, note);
+        form.getStyleClass().add("form-box");
+        VBox page = new VBox(10, head, buildModes(), form, table, totals);
         dueDate.setPrefHeight(FIELD_HEIGHT);
         page.getStyleClass().add("bill-form");
         setContent(page);

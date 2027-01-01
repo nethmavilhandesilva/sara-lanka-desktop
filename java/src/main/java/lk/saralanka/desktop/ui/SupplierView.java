@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
  * Supplier billing: printed supplier bills on the left, the chosen bill in the middle, suppliers with unprinted lines on
  * the right. F2 shows the bill, F4 prints it. Printing an unprinted bill gives it its number.
  */
-class SupplierView extends HBox implements Screen {
+class SupplierView extends VBox implements Screen {
 
     private static final Logger LOG = Logger.getLogger(SupplierView.class.getName());
     private static final Duration REFRESH_EVERY = Duration.seconds(8);
@@ -93,16 +93,19 @@ class SupplierView extends HBox implements Screen {
         this.settings = settings;
         printer = new BillPrinter(settings);
         picture = new PersonPicture(session, "suppliers/profiles", PICTURE_SIZE);
-        getStyleClass().add("billing");
+        HBox columns = new HBox();
+        columns.getStyleClass().addAll("billing", "supplier-page");
+        VBox.setVgrow(columns, Priority.ALWAYS);
         buildTables();
-        ScrollPane middle = new ScrollPane(buildMiddle(showLoans));
+        ScrollPane middle = new ScrollPane(buildMiddle());
         middle.setFitToWidth(true);
         middle.getStyleClass().add("bill-page");
         VBox.setVgrow(middle, Priority.ALWAYS);
         VBox page = new VBox(8, middle, buildPayment());
         page.setMinWidth(SMALLEST_PAGE);
         HBox.setHgrow(page, Priority.ALWAYS);
-        getChildren().addAll(printedList, page, unprintedList);
+        columns.getChildren().addAll(printedList, page, unprintedList);
+        getChildren().addAll(buildHeading(showLoans), columns);
         addEventFilter(KeyEvent.KEY_PRESSED, this::shortcut);
         close();
     }
@@ -128,7 +131,7 @@ class SupplierView extends HBox implements Screen {
         items.addNumberColumn(Texts.tr("මලු"), 100, item -> String.valueOf(Json.integer(item, "packs")));
     }
 
-    private VBox buildMiddle(Runnable showLoans) {
+    private VBox buildMiddle() {
         phone.setOnAction(event -> savePhone());
         HBox head = new HBox(14, title, phone, phoneNote, Ui.spacer(), picture);
         HBox advanceRow = new HBox(12, Ui.label(Texts.tr("අත්තිකාරම් ඇතුලත් කරන්න (Advance Entry)"), "amber-text"), advanceAmount,
@@ -137,7 +140,7 @@ class SupplierView extends HBox implements Screen {
         head.setAlignment(Pos.CENTER_LEFT);
         advanceRow.setAlignment(Pos.CENTER_LEFT);
         details.getChildren().addAll(totals, items, advanceRow);
-        VBox middle = new VBox(12, buildOptions(showLoans), head, table, details);
+        VBox middle = new VBox(12, head, table, details);
         middle.getStyleClass().add("bill-form");
         return middle;
     }
@@ -157,7 +160,7 @@ class SupplierView extends HBox implements Screen {
         return strip;
     }
 
-    private HBox buildOptions(Runnable showLoans) {
+    private HBox buildHeading(Runnable showLoans) {
         ComboBox<String> paper = new ComboBox<>();
         paper.getItems().addAll("Thermal", "A4 Paper");
         paper.getSelectionModel().select(isA4() ? 1 : 0);
@@ -176,8 +179,9 @@ class SupplierView extends HBox implements Screen {
         bulk.setSelected(isBulk());
         bulk.setOnAction(event -> settings.set(BULK, String.valueOf(bulk.isSelected())));
         HBox options = new HBox(12, Ui.label(Texts.tr("සැපයුම්කරු බිල්පත"), "screen-title"), Ui.spacer(),
-            Ui.button(Texts.tr("සැපයුම්කරු ණය"), showLoans), paper, size, bulk);
+            Ui.button(Texts.tr("සැපයුම්කරු ණය"), showLoans, "pink-button"), paper, size, bulk);
         options.setAlignment(Pos.CENTER_LEFT);
+        options.getStyleClass().add("page-heading");
         options.getChildren().forEach(node -> node.setFocusTraversable(false));
         return options;
     }

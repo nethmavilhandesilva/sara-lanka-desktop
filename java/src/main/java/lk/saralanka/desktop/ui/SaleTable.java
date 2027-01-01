@@ -22,7 +22,7 @@ class SaleTable extends RecordTable {
         addNumberColumn(Texts.tr("අගය"), 130, sale -> Ui.money(totalOf(sale)));
         addNumberColumn(Texts.tr("මලු"), 60, sale -> String.valueOf(Json.integer(sale, "packs")));
         addControls("", 60, sale -> {
-            Button button = Ui.button("✕", () -> whenDeleted.accept(sale), "delete-button");
+            Button button = Ui.button("✕", () -> whenDeleted.accept(sale), "line-delete");
             button.setFocusTraversable(false);
             return button;
         });

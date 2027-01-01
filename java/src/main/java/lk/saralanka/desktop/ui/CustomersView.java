@@ -13,17 +13,18 @@ class CustomersView extends MasterList {
 
     private static final String ADDRESS = "/customers";
     private static final String FOLDER = "customers";
+    static final double PHONE_WIDTH = 98;
 
     CustomersView(Session session) {
         super(session, ADDRESS, Texts.tr("පාරිභෝගික ලැයිස්තුව"), Texts.tr("+ නව පාරිභෝගිකයෙකු එකතු කරන්න"),
             Texts.tr("කෙටි නම අනුව සොයන්න (Search by Short Name)..."));
         Thumbnails pictures = new Thumbnails(session, FOLDER);
         RecordTable table = getTable();
-        table.addControls(Texts.tr("ඡායාරූපය"), 90, customer -> pictures.show(customer, "profile_pic"));
+        table.addControls(Texts.tr("ඡායාරූපය"), 76, customer -> pictures.show(customer, "profile_pic"));
         table.addColumn(Texts.tr("කෙටි නම"), 110, "short_name");
         table.addColumn(Texts.tr("සම්පූර්ණ නම"), 220, "name");
-        table.addColumn(Texts.tr("දුරකථන අංකය"), 130, "telephone_no");
-        table.addControls(Texts.tr("හැඳුනුම්පත"), 110, customer -> bothSides(pictures, customer));
+        table.addColumn(Texts.tr("දුරකථන අංකය"), 130, "telephone_no").setMinWidth(PHONE_WIDTH);
+        table.addControls(Texts.tr("හැඳුනුම්පත"), 90, customer -> bothSides(pictures, customer));
         table.addNumberColumn(Texts.tr("ණය සීමාව (Rs.)"), 130, customer -> Ui.money(Json.number(customer, "credit_limit")));
         addActions(Texts.tr("යාවත්කාලීන"), Texts.tr("මෙම පාරිභෝගිකයා මකන්නද?"));
     }

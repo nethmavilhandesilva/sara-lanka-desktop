@@ -1,5 +1,6 @@
 package lk.saralanka.desktop.ui;
 
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.Node;
@@ -47,8 +48,8 @@ abstract class ReportScreen extends VBox implements Screen {
     private final Label note = Ui.label("", "master-error");
     private final Label hint = new Label(Texts.tr("ඉහළින් තෝරා බොත්තම ඔබන්න. වාර්තාව මෙහි පෙන්වයි."));
     private final ListView<Report.Row> rows = new ListView<>();
-    private final Button print = Ui.button(Texts.tr("මුද්‍රණය"), this::print, "primary-button");
-    private final Button excel = Ui.button("Excel", this::saveExcel);
+    private final Button print = Ui.button(Texts.tr("මුද්‍රණය"), this::print, "amber-button");
+    private final Button excel = Ui.button("Excel", this::saveExcel, "primary-button");
     private final String title;
     private Report report;
     /** Grows with every request; an answer to an earlier one is ignored. */
@@ -70,7 +71,11 @@ abstract class ReportScreen extends VBox implements Screen {
         HBox tools = new HBox(10, reportTitle, Ui.spacer(), note, excel, print);
         tools.setAlignment(Pos.CENTER_LEFT);
         getStyleClass().add("master-page");
-        getChildren().addAll(Ui.label(title, "master-title"), filters, tools, rows);
+        filters.getStyleClass().add("filters");
+        // Some reports ask for nothing
+        filters.visibleProperty().bind(Bindings.isNotEmpty(filters.getChildren()));
+        filters.managedProperty().bind(filters.visibleProperty());
+        getChildren().add(Ui.panel(title, filters, tools, rows));
         show(null);
     }
 
@@ -100,7 +105,7 @@ abstract class ReportScreen extends VBox implements Screen {
     }
 
     final void addButton(String text, Runnable action) {
-        filters.getChildren().add(Ui.button(text, action, "primary-button"));
+        filters.getChildren().add(Ui.button(text, action, "report-button"));
     }
 
     /** Adds "from" and "to". */

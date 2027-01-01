@@ -37,8 +37,10 @@ abstract class MasterList extends VBox implements Screen {
         tools.setAlignment(Pos.CENTER_LEFT);
         table.setScrolling();
         VBox.setVgrow(table, Priority.ALWAYS);
-        getStyleClass().add("master-page");
-        getChildren().addAll(Ui.label(title, "master-title"), tools, table);
+        Label heading = Ui.label(title, "master-title");
+        heading.setMaxWidth(Double.MAX_VALUE);
+        getStyleClass().add("master-list");
+        getChildren().addAll(heading, tools, table);
     }
 
     /** True when the record is found with this text. The text is in upper case and not empty. */
@@ -66,8 +68,8 @@ abstract class MasterList extends VBox implements Screen {
 
     /** Adds the last column with the buttons. */
     final void addActions(String changeText, String deleteQuestion) {
-        table.addControls(Texts.tr("මෙහෙයුම්"), 220, record -> {
-            Node change = Ui.button(changeText, () -> openForm(record), "small-button");
+        table.addControls(Texts.tr("මෙහෙයුම්"), 206, record -> {
+            Node change = Ui.button(changeText, () -> openForm(record), "edit-button");
             HBox buttons = new HBox(6, change, Ui.button(Texts.tr("මකන්න"), () -> delete(record, deleteQuestion), "delete-button"));
             buttons.setAlignment(Pos.CENTER);
             return buttons;

@@ -40,7 +40,7 @@ class CommissionsView extends HBox implements Screen {
     private boolean saving;
 
     private final TextField code = Ui.upperCase(Ui.field("", 140));
-    private final TextField name = Ui.upperCase(Ui.field("", 260));
+    private final TextField name = Ui.upperCase(Ui.field("", 150));
     private final TextField shortKey = Ui.upperCase(Ui.field("", 90));
     private final TextField value = Ui.numeric(Ui.field("", 110));
     private final RadioButton perKg = new RadioButton(Texts.tr("බර මත"));
@@ -65,13 +65,16 @@ class CommissionsView extends HBox implements Screen {
         buildTable();
         HBox names = row(Ui.label(Texts.tr("කෙ නම"), "strong-text"), code, Ui.label(Texts.tr("නම"), "strong-text"), name,
             Ui.label(Texts.tr("කෙ අකුර"), "strong-text"), shortKey);
-        VBox form = new VBox(12, Ui.label(Texts.tr("කොමිස් මුදල්"), "master-title"), names, row(perKg, percent, value, unit), note, table);
+        VBox form = new VBox(12, names, row(perKg, percent, value, unit), note, table);
         HBox.setHgrow(form, Priority.ALWAYS);
         VBox buttons = new VBox(8, add, change, delete, sideButton("ආපසු", this::clear), sideButton("අවසන්", close));
-        form.getStyleClass().add("card");
-        buttons.getStyleClass().add("card");
+        HBox content = new HBox(14, form, buttons);
+        VBox.setVgrow(content, Priority.ALWAYS);
+        VBox panel = Ui.panel(Texts.tr("සැපයුම්කරු කොමිස්"), content);
+        panel.getStyleClass().add("commission-panel");
+        HBox.setHgrow(panel, Priority.ALWAYS);
         getStyleClass().add("master-page");
-        getChildren().addAll(form, buttons);
+        getChildren().add(panel);
         code.textProperty().addListener((property, before, text) -> showMatching());
         code.setOnAction(event -> name.requestFocus());
         name.setOnAction(event -> shortKey.requestFocus());

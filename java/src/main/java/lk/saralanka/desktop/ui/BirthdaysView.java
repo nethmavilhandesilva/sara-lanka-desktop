@@ -31,7 +31,7 @@ class BirthdaysView extends VBox implements Screen {
             Ui.button(Texts.tr("🎈 අද උපන් දින").replace("🎈 ", ""), () -> show("?today_birthday=true")), Ui.button(Texts.tr("සියල්ල"), () -> show("")));
         filter.setAlignment(Pos.CENTER_LEFT);
         getStyleClass().add("master-page");
-        getChildren().addAll(Ui.label(Texts.tr("උපන් දින වාර්තාව (Birthday Report)"), "master-title"), filter, table);
+        getChildren().add(Ui.panel(Texts.tr("උපන් දින වාර්තාව (Birthday Report)"), filter, table));
     }
 
     @Override

@@ -37,13 +37,22 @@ public class MainView extends BorderPane {
     private final Runnable shareBills;
     private final Runnable update;
     private static final String OPEN = "open-screen";
+    // The pages of the master file
+    private static final String CUSTOMERS = "පාරිභෝගිකයින්";
+    private static final String ITEMS = "භාණ්ඩ";
+    private static final String SUPPLIERS = "සැපයුම්කරුවන්";
+    private static final String COMMISSIONS = "කොමිස් මුදල්";
+    private static final String LOAN_REPORT = "ණය වාර්තාව";
+    private static final double ICON_SIZE = 15;
+    private static final String GREEN = "green-button";
 
-    private final Label date = Ui.label("");
+    private final Label date = Ui.label("", "system-date");
     private final Menu printerMenu = new Menu(Texts.tr("මුද්‍රකය"));
     private Screen screen = () -> { };
     /** The button that leads to the screen in the middle; it is highlighted. */
     private Labeled openButton;
     private Button home;
+    private MenuButton masterMenu;
     private BillingView billing;
 
     /**
@@ -89,7 +98,7 @@ public class MainView extends BorderPane {
     }
 
     private void showLoans() {
-        show(new LoanView(session, () -> show(new CustomerLoanReport(session, settings))));
+        showBeside(null, new LoanView(session, () -> show(new CustomerLoanReport(session, settings))));
     }
 
     private void showSupplierBills() {
@@ -114,14 +123,58 @@ public class MainView extends BorderPane {
 
     /** Puts another screen in the middle. */
     private <T extends Node & Screen> void show(T next) {
+        show(next, next);
+    }
+
+    /** @param page the screen, or what it stands in */
+    private void show(Screen next, Node page) {
         screen.stop();
         screen = next;
-        setCenter(next);
+        setCenter(page);
         next.start();
     }
 
+    /**
+     * Puts another screen in the middle, with the black side menu at its left.
+     *
+     * @param button the text of the button of the side menu that leads to the screen, or null
+     */
+    private <T extends Node & Screen> void showBeside(String button, T next) {
+        SideMenu menu = new SideMenu(button);
+        menu.addButton("shop", "මුල් පිටුව", this::showBilling);
+        menu.addTitle("ප්‍රධාන දත්ත");
+        menu.addButton("people", CUSTOMERS, this::showCustomers);
+        menu.addButton("items", ITEMS, this::showItems);
+        menu.addButton("lorry", SUPPLIERS, this::showSuppliers);
+        menu.addButton("commission", COMMISSIONS, this::showCommissions);
+        menu.addLine();
+        menu.addButton("bank", LOAN_REPORT, this::showLoanReport, "yellow-text");
+        show(next, new BorderPane(next, null, null, null, menu));
+    }
+
+    private void showCustomers() {
+        highlight(masterMenu);
+        showBeside(CUSTOMERS, new CustomersView(session));
+    }
+
+    private void showItems() {
+        highlight(masterMenu);
+        showBeside(ITEMS, new ItemsView(session));
+    }
+
+    private void showCommissions() {
+        highlight(masterMenu);
+        showBeside(COMMISSIONS, new CommissionsView(session, this::showBilling));
+    }
+
+    private void showLoanReport() {
+        highlight(masterMenu);
+        showBeside(LOAN_REPORT, new LoanListReport(session, settings));
+    }
+
     private void showSuppliers() {
-        show(new SuppliersView(session, () -> show(new BirthdaysView(session))));
+        highlight(masterMenu);
+        showBeside(SUPPLIERS, new SuppliersView(session, () -> showBeside(SUPPLIERS, new BirthdaysView(session))));
     }
 
     private void showDayEnd() {
@@ -136,7 +189,8 @@ public class MainView extends BorderPane {
 
     /** The menus, and beside them the date, who is logged in and the language. On a Mac the menus are at the top of the screen. */
     private HBox buildInfoRow() {
-        HBox row = new HBox(buildMenuBar(), Ui.spacer(), date, Ui.label(session.getUserName(), "strong-text"), languageButton("EN", true), languageButton("සිං", false));
+        HBox row = new HBox(buildMenuBar(), Ui.spacer(), date, Ui.label(session.getUserName(), "strong-text"), languageButton("EN", true), languageButton("සිං", false),
+            Ui.button(Texts.tr("ඉවත් වන්න"), logOut, "language-button"));
         row.getStyleClass().add("info-row");
         row.getChildren().forEach(MainView::keepFocus);
         return row;
@@ -193,26 +247,22 @@ public class MainView extends BorderPane {
     // ------------------------------------------------------------------ bars
 
     private MenuButton buildMasterMenu() {
-        MenuButton menu = new MenuButton(Texts.tr("ප්‍රධාන ගොනුව"));
-        menu.getItems().addAll(masterItem(menu, "පාරිභෝගිකයින්", () -> show(new CustomersView(session))), masterItem(menu, "භාණ්ඩ", () -> show(new ItemsView(session))),
-            masterItem(menu, "සැපයුම්කරුවන්", this::showSuppliers), masterItem(menu, "කොමිස් මුදල්", () -> show(new CommissionsView(session, this::showBilling))),
-            masterItem(menu, "ප්‍රින්ට් කළ වාර්තා", () -> show(new PrintedSalesReport(session, settings))), new SeparatorMenuItem(),
-            masterItem(menu, "ණය වාර්තාව", () -> show(new LoanListReport(session, settings))));
-        menu.setMinWidth(USE_PREF_SIZE);
-        menu.getStyleClass().add("bar-button");
-        return menu;
-    }
-
-    private MenuItem masterItem(MenuButton menu, String text, Runnable open) {
-        return item(Texts.tr(text), () -> {
-            highlight(menu);
-            open.run();
-        });
+        masterMenu = new MenuButton(Texts.tr("ප්‍රධාන ගොනුව"), Icons.get("menu", ICON_SIZE));
+        masterMenu.getItems().addAll(item(Texts.tr(CUSTOMERS), this::showCustomers), item(Texts.tr(ITEMS), this::showItems),
+            item(Texts.tr(SUPPLIERS), this::showSuppliers), item(Texts.tr(COMMISSIONS), this::showCommissions),
+            item(Texts.tr("ප්‍රින්ට් කළ වාර්තා"), () -> {
+                highlight(masterMenu);
+                show(new PrintedSalesReport(session, settings));
+            }), new SeparatorMenuItem(), item(Texts.tr(LOAN_REPORT), this::showLoanReport));
+        masterMenu.setMinWidth(USE_PREF_SIZE);
+        masterMenu.getStyleClass().add("bar-button");
+        return masterMenu;
     }
 
     /** A button of the bars that opens a screen. */
-    private Button screenButton(String text, Runnable open) {
+    private Button screenButton(String text, Runnable open, String... styleClasses) {
         Button button = Ui.button(Texts.tr(text), () -> { }, "bar-button");
+        button.getStyleClass().addAll(styleClasses);
         button.setOnAction(event -> {
             highlight(button);
             open.run();
@@ -220,16 +270,24 @@ public class MainView extends BorderPane {
         return button;
     }
 
+    private static Button withIcon(Button button, String icon) {
+        button.setGraphic(Icons.get(icon, ICON_SIZE));
+        return button;
+    }
+
     /** On a narrow screen the buttons that do not fit go to a second line. */
     private FlowPane buildTopBar() {
+        Label shop = Ui.label(Shop.name(), "shop-name");
+        shop.setGraphic(Icons.get("shop", 18));
         home = screenButton("මුල් පිටුව", this::showBilling);
-        FlowPane bar = new FlowPane(4, 4, Ui.label(Shop.name(), "shop-name"), buildMasterMenu(), home);
+        FlowPane bar = new FlowPane(5, 5, shop, buildMasterMenu(), home);
         if (!session.isAdmin()) {
-            bar.getChildren().addAll(screenButton("ණය දීම/ගැනීම", this::showLoans), screenButton("සැපයුම්කරු බිල්පත්", this::showSupplierBills),
-                Ui.button(Texts.tr("දින අවසාන ක්‍රියාවලිය"), this::showDayEnd, "bar-button"), paperChoice());
+            bar.getChildren().addAll(screenButton("ණය දීම/ගැනීම", this::showLoans, GREEN), screenButton("සැපයුම්කරු බිල්පත්", this::showSupplierBills, GREEN),
+                Ui.button(Texts.tr("දින අවසාන ක්‍රියාවලිය"), this::showDayEnd, "bar-button", GREEN), paperChoice());
         }
-        bar.getChildren().addAll(screenButton("ආදායම/වියදම", this::showIncomeExpenses), screenButton("SMS", () -> show(new SmsSettingsView(session))),
-            screenButton("ඊමේල්", () -> show(new EmailSettingsView(session))), Ui.button(Texts.tr("ඉවත් වන්න"), logOut, "bar-button"));
+        bar.getChildren().addAll(withIcon(screenButton("ආදායම/වියදම", this::showIncomeExpenses, "yellow-button"), "money"),
+            withIcon(screenButton("SMS", () -> show(new SmsSettingsView(session))), "mobile"),
+            withIcon(screenButton("ඊමේල්", () -> show(new EmailSettingsView(session))), "mail"));
         return finish(bar, "top-bar");
     }
 

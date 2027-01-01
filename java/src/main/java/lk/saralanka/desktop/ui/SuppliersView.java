@@ -20,16 +20,16 @@ class SuppliersView extends MasterList {
         Thumbnails pictures = new Thumbnails(session, FOLDER);
         RecordTable table = getTable();
         table.addColumn(Texts.tr("කෙටි නම"), 90, "short_name");
-        table.addColumn(Texts.tr("නම"), 160, "name");
+        table.addColumn(Texts.tr("නම"), 160, "name").setMinWidth(64);
         table.addColumn(Texts.tr("කෙ අකුර"), 70, "short_letter");
-        table.addControls(Texts.tr("ඡායාරූපය"), 90, supplier -> pictures.show(supplier, "profile_pic"));
-        table.addColumn(Texts.tr("සංකේතය"), 90, "code");
-        table.addColumn(Texts.tr("උපන් දිනය"), 100, "dob").setMinWidth(90);
-        table.addColumn(Texts.tr("දුරකථන අංකය"), 110, "telephone_no").setMinWidth(90);
-        table.addColumn(Texts.tr("ලිපිනය"), 160, "address");
-        table.addControls(Texts.tr("හැඳුනුම්පත"), 110, supplier -> CustomersView.bothSides(pictures, supplier));
+        table.addControls(Texts.tr("ඡායාරූපය"), 62, supplier -> pictures.show(supplier, "profile_pic"));
+        table.addColumn(Texts.tr("සංකේතය"), 90, "code").setMinWidth(56);
+        table.addColumn(Texts.tr("උපන් දිනය"), 100, "dob").setMinWidth(86);
+        table.addColumn(Texts.tr("දුරකථන අංකය"), 110, "telephone_no").setMinWidth(CustomersView.PHONE_WIDTH);
+        table.addColumn(Texts.tr("ලිපිනය"), 160, "address").setMinWidth(50);
+        table.addControls(Texts.tr("හැඳුනුම්පත"), 84, supplier -> CustomersView.bothSides(pictures, supplier));
         addActions(Texts.tr("සංස්කරණය"), Texts.tr("මෙම සැපයුම්කරු මකන්නද?"));
-        getChildren().add(Ui.button(Texts.tr("උපන් දින වාර්තාව (Birthday Report)"), showBirthdays));
+        getChildren().add(Ui.button(Texts.tr("උපන් දින වාර්තාව (Birthday Report)"), showBirthdays, "report-button"));
     }
 
     @Override

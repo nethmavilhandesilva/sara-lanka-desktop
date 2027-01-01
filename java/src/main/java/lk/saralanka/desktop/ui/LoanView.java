@@ -100,7 +100,7 @@ class LoanView extends ScrollPane implements Screen {
     LoanView(Session session, Runnable showReport) {
         this.session = session;
         setFitToWidth(true);
-        getStyleClass().add("bill-page");
+        getStyleClass().addAll("bill-page", "loan-page");
         FlowPane kinds = new FlowPane(18, 8);
         KINDS.forEach((value, text) -> {
             RadioButton button = new RadioButton(Texts.tr(text));
@@ -117,8 +117,10 @@ class LoanView extends ScrollPane implements Screen {
         description.setPrefHeight(FIELD_HEIGHT);
         chequeDate.setPrefHeight(FIELD_HEIGHT);
         buildTable();
-        VBox page = new VBox(10, Ui.label(Texts.tr("ණය කළමනාකරණ පුවරුව"), "screen-title"), kinds, wayRow, row(customerBox, farmerBox, billBox, totalNote), amountRow, limitNote,
-            chequeRow, smsRow, row(save, cancel, Ui.button(Texts.tr("ණය වාර්තාව"), showReport), answerNote), Ui.label(Texts.tr("අදේණු ණය වාර්තා"), "screen-title"), table);
+        VBox form = new VBox(10, kinds, wayRow, row(customerBox, farmerBox, billBox, totalNote), amountRow, limitNote, chequeRow, smsRow,
+            row(save, cancel, Ui.button(Texts.tr("ණය වාර්තාව"), showReport), answerNote));
+        form.getStyleClass().add("form-box");
+        VBox page = new VBox(10, Ui.label(Texts.tr("ණය කළමනාකරණ පුවරුව"), "screen-title"), form, Ui.label(Texts.tr("අදේණු ණය වාර්තා"), "screen-title"), table);
         page.getStyleClass().add("bill-form");
         setContent(page);
         connectFields();
@@ -145,7 +147,7 @@ class LoanView extends ScrollPane implements Screen {
         table.addColumn(Texts.tr("වර්ගය"), 300, LoanView::kindOf);
         table.addColumn(Texts.tr("බිල්පත් අං"), 80, loan -> Json.textOrEmpty(loan, "bill_no"));
         table.addControls(Texts.tr("ක්‍රියා"), 190, loan -> {
-            HBox buttons = new HBox(6, Ui.button(Texts.tr("සංස්කරණය"), () -> edit(loan), "small-button"), Ui.button(Texts.tr("මකන්න"), () -> delete(loan), "delete-button"));
+            HBox buttons = new HBox(6, Ui.button(Texts.tr("සංස්කරණය"), () -> edit(loan), "edit-button"), Ui.button(Texts.tr("මකන්න"), () -> delete(loan), "delete-button"));
             buttons.setAlignment(Pos.CENTER);
             return buttons;
         });

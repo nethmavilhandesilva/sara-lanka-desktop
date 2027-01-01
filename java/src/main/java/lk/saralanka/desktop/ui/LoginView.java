@@ -7,7 +7,6 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
-import lk.saralanka.desktop.Shop;
 import lk.saralanka.desktop.Texts;
 import lk.saralanka.desktop.data.ApiResponse;
 import lk.saralanka.desktop.data.Json;
@@ -26,7 +25,7 @@ public class LoginView extends FormPage {
 
     /** @param showRegister opens the page for a new login */
     public LoginView(Session session, Settings settings, Runnable whenLoggedIn, Runnable showRegister) {
-        super(Shop.name(), Texts.tr("තොග කළමනාකරණ පද්ධතිය"));
+        super(Texts.tr("පිවිසෙන්න"), Texts.tr("අද තොග සහ විකුණුම් කළමනාකරණයට පිවිසෙන්න"));
         this.session = session;
         this.settings = settings;
         this.whenLoggedIn = whenLoggedIn;

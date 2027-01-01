@@ -30,7 +30,7 @@ class SmsSettingsView extends VBox implements Screen {
     private static final int DAYS = 28;
 
     private final Session session;
-    private final Label state = Ui.label("", "master-title");
+    private final Label state = Ui.label("", "screen-title");
     private final Label balance = Ui.label("");
     private final Label note = new Label();
 
@@ -62,7 +62,7 @@ class SmsSettingsView extends VBox implements Screen {
         HBox head = new HBox(16, state, balance, Ui.button("⟳", this::readAll));
         head.setAlignment(Pos.CENTER_LEFT);
         getStyleClass().add("master-page");
-        getChildren().addAll(Ui.label(Texts.tr("ණය SMS (text.lk)"), "master-title"), head, note, tabs);
+        getChildren().add(Ui.panel(Texts.tr("ණය SMS (text.lk)"), head, note, tabs));
     }
 
     private static Tab tab(String title, Node content) {

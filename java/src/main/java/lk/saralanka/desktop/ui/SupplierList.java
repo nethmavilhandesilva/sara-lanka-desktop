@@ -32,7 +32,7 @@ class SupplierList extends VBox {
      * @param title  in Sinhala
      */
     SupplierList(boolean isDone, String title, Consumer<JsonObject> whenClicked) {
-        getStyleClass().addAll("bill-list", isDone ? "printed-bills" : "unprinted-bills");
+        getStyleClass().addAll("bill-list", "supplier-list", isDone ? "printed-bills" : "unprinted-bills");
         setMinWidth(SMALLEST_WIDTH);
         setPrefWidth(WIDTH);
         setMaxWidth(WIDTH);

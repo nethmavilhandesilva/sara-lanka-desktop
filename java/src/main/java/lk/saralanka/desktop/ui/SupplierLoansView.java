@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * Payments for printed supplier bills: bills without a payment on the left, bills with one on the right. F4 saves the
  * payment and prints a copy of the bill with it. Everything is in the hosted database only.
  */
-class SupplierLoansView extends HBox implements Screen {
+class SupplierLoansView extends VBox implements Screen {
 
     private static final Logger LOG = Logger.getLogger(SupplierLoansView.class.getName());
     private static final double PICTURE_SIZE = 60;
@@ -64,13 +64,13 @@ class SupplierLoansView extends HBox implements Screen {
         buildTables();
         paidBills.setWhenRightClicked(this::deletePayment);
         HBox head = new HBox(12, Ui.label(Texts.tr("සැපයුම්කරු ණය"), "screen-title"), Ui.spacer(),
-            Ui.button(Texts.tr("📊 ගොවි වාර්තාව").replace("📊 ", ""), showFarmerReport),
-            Ui.button(Texts.tr("ගොවි ණය වාර්තාව"), showPaymentsReport));
+            Ui.button(Texts.tr("📊 ගොවි වාර්තාව").replace("📊 ", ""), showFarmerReport, "purple-button"),
+            Ui.button(Texts.tr("ගොවි ණය වාර්තාව"), showPaymentsReport, "pink-button"));
         HBox bill = new HBox(14, title, note, Ui.spacer(), picture);
         head.setAlignment(Pos.CENTER_LEFT);
         bill.setAlignment(Pos.CENTER_LEFT);
         pay.setMaxWidth(Double.MAX_VALUE);
-        VBox page = new VBox(14, head, bill, table, items, payment, Ui.label(Texts.tr("ණය ලබාගත්: ගෙවීමක් මැකීමට දකුණු ක්ලික් කරන්න"), "field-label"));
+        VBox page = new VBox(14, bill, table, items, payment, Ui.label(Texts.tr("ණය ලබාගත්: ගෙවීමක් මැකීමට දකුණු ක්ලික් කරන්න"), "field-label"));
         page.getStyleClass().add("bill-form");
         ScrollPane middle = new ScrollPane(page);
         middle.setFitToWidth(true);
@@ -81,8 +81,12 @@ class SupplierLoansView extends HBox implements Screen {
         VBox center = new VBox(8, middle, strip);
         center.setMinWidth(SMALLEST_PAGE);
         HBox.setHgrow(center, Priority.ALWAYS);
-        getStyleClass().add("billing");
-        getChildren().addAll(openBills, center, paidBills);
+        head.getStyleClass().add("page-heading");
+        HBox columns = new HBox();
+        columns.getStyleClass().addAll("billing", "supplier-page");
+        VBox.setVgrow(columns, Priority.ALWAYS);
+        columns.getChildren().addAll(openBills, center, paidBills);
+        getChildren().addAll(head, columns);
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.F4) {
                 pay();

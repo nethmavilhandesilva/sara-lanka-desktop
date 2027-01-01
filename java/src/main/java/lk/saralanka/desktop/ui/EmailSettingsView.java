@@ -43,7 +43,7 @@ class EmailSettingsView extends VBox implements Screen {
         HBox entry = new HBox(8, input, Ui.button(Texts.tr("එක් කරන්න"), this::add));
         Label info = FormPage.wrapped(Texts.tr("මෙම ලිපිනයන්ට ලැබේ") + ": " + Texts.tr("දින අවසන් ව්‍යාපාර වාර්තාව") + ", "
             + Texts.tr("ගනුදෙනුකරු / ගොවි බිල්පත් පිටපත්"), "form-label");
-        VBox page = new VBox(12, Ui.label(Texts.tr("ඊමේල් සැකසුම්"), "master-title"), info, defaults, emails, entry, new HBox(10, save, test), note);
+        VBox page = Ui.panel(Texts.tr("ඊමේල් සැකසුම්"), info, defaults, emails, entry, new HBox(10, save, test), note);
         page.setMaxWidth(WIDTH);
         getStyleClass().add("master-page");
         getChildren().add(page);
