@@ -93,7 +93,7 @@
 .primary-button:disabled, .print-button:disabled, .amber-button:disabled { -fx-background-color: -line; -fx-background-insets: 0; -fx-text-fill: #1f2937; }
 .primary-button { -fx-padding: 7 18; }
 .print-button { -fx-font-size: 16px; -fx-padding: 9 18; }
-.edit-button, .delete-button { -fx-padding: 2 10; -fx-min-height: 28; }
+.edit-button, .delete-button { -fx-padding: 2 8; -fx-min-height: 28; }
 .line-delete { -fx-background-color: white; -fx-background-insets: 0; -fx-text-fill: #b91c1c; -fx-font-weight: bold; -fx-padding: 2 10; -fx-min-height: 28; }
 .line-delete:hover { -fx-background-color: #fecaca; -fx-background-insets: 0; }
 .error-box { -fx-background-color: #fee2e2; -fx-text-fill: #b91c1c; -fx-background-radius: 8; -fx-padding: 8 12; }
@@ -151,9 +151,9 @@
 .top-bar .combo-box { -fx-background-color: #6a6aff, -navy; -fx-font-size: 13px; }
 .top-bar .combo-box > .list-cell { -fx-text-fill: white; -fx-font-weight: bold; }
 .top-bar .combo-box .arrow { -fx-background-color: white; }
-.side-menu { -fx-padding: 14 6; -fx-spacing: 4; -fx-min-width: 164; -fx-pref-width: 164; }
+.side-menu { -fx-padding: 14 6; -fx-spacing: 4; -fx-min-width: 164; }
 .side-title { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #cbd5e1; -fx-padding: 10 4 4 4; }
-.side-button, .side-button:focused { -fx-background-color: black; -fx-background-insets: 0; -fx-background-radius: 6; -fx-font-weight: bold; -fx-padding: 8 10; -fx-graphic-text-gap: 10; }
+.side-button, .side-button:focused { -fx-background-color: black; -fx-background-insets: 0; -fx-background-radius: 6; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 8; -fx-graphic-text-gap: 8; }
 .side-button:hover { -fx-background-color: #333333; }
 .side-button.yellow-text { -fx-text-fill: -yellow; }
 .side-button.open-page { -fx-background-color: -teal; -fx-text-fill: white; }
@@ -170,6 +170,8 @@
 .bill-list .list-cell { -entry: #f9fafb; -entry-ink: #111827; -fx-background-color: transparent; -fx-font-weight: bold; -fx-padding: 7 6 11 10; -fx-text-fill: -entry-ink; }
 .bill-list .list-cell:filled { -fx-background-color: -entry; -fx-background-insets: 0 0 4 0; -fx-background-radius: 7; }
 .bill-list .list-cell:filled:hover { -fx-background-color: derive(-entry, -10%); }
+.supplier-list .bill-list-head { -fx-padding: 8 6; }
+.supplier-list .bill-list-title { -fx-font-size: 13px; }
 .supplier-list .list-cell { -entry: #1565c0; -entry-ink: white; }
 .supplier-list.unprinted-bills .list-cell { -entry: #c2410c; }
 .bill-list .list-cell.chosen-bill, .bill-list .list-cell.chosen-bill:hover { -fx-background-color: -navy, #93c5fd; -fx-background-insets: 0 0 4 0, 2 2 6 2; -fx-background-radius: 7, 5; -fx-text-fill: #111827; }
