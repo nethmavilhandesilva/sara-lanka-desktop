@@ -1,0 +1,160 @@
+# Builds the Java program for Windows (32 and 64 bit) and Mac, installs and checks it there, and publishes it.
+# The release is not marked as "latest": that mark belongs to version 1.x, whose programs look for it.
+name: Java release
+
+on:
+  push:
+    branches: [java]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-release
+  cancel-in-progress: false
+
+env:
+  NAME: Sara Lanka Desktop Java
+  APP_VERSION: 2.0.${{ github.run_number }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The 32 and the 64 bit program are different products for Windows, so each has its own upgrade id
+          - { name: Windows-64bit, os: windows-2022, arch: x64, icon: icon.ico, upgradeId: 5b1f6c1e-6a0c-4a5e-9a55-0c8a6c1f6401 }
+          - { name: Windows-32bit, os: windows-2022, arch: x86, icon: icon.ico, upgradeId: 5b1f6c1e-6a0c-4a5e-9a55-0c8a6c1f3201 }
+          - { name: Mac-Apple-Silicon, os: macos-14, arch: aarch64, icon: icon.icns, upgradeId: none }
+          - { name: Mac-Intel, os: macos-15-intel, arch: x64, icon: icon.icns, upgradeId: none }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: java
+    env:
+      ICON: ${{ matrix.icon }}
+      UPGRADE_ID: ${{ matrix.upgradeId }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: JDK 17, for jpackage only
+        uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: '17', architecture: '${{ matrix.arch }}' }
+      - run: echo "JPACKAGE_JDK=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: JDK 11 with JavaFX
+        uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: '11', java-package: jdk+fx, architecture: '${{ matrix.arch }}' }
+      - name: Compile and test
+        run: mvn --batch-mode --no-transfer-progress -Dapp.version="$APP_VERSION" package
+      - name: Make the installers
+        run: bash packaging/package.sh
+      - name: Install and check it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem target\installer\*.msi).FullName
+          $setup = Start-Process msiexec -Wait -PassThru -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart', '/l*', "$env:RUNNER_TEMP\install.log"
+          "Installer: $($setup.ExitCode)"
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter "$env:NAME.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw 'The installer did not install the program' }
+          $exe.FullName
+          $check = Join-Path (Get-Location) 'check'
+          Start-Process $exe.FullName -ArgumentList "--self-check=$check"
+          for ($i = 0; $i -lt 120 -and -not (Test-Path "$check\result.txt"); $i++) { Start-Sleep 1 }
+          Start-Sleep 2
+      - name: Open it from the disk image and check it (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict "target/image/$NAME.app"
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/image" target/installer/*.dmg
+          ditto "$RUNNER_TEMP/image/$NAME.app" "$RUNNER_TEMP/$NAME.app"
+          "$RUNNER_TEMP/$NAME.app/Contents/MacOS/$NAME" "--self-check=$PWD/check" || echo "exit $?"
+      - name: Result
+        run: cat check/result.txt; grep -q '^PASSED' check/result.txt
+      - name: Name the files
+        if: always()
+        run: |
+          mkdir -p out
+          for file in target/installer/*; do [ -f "$file" ] && cp "$file" "out/Sara-Lanka-Java-${{ matrix.name }}.${file##*.}"; done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'installer-${{ matrix.name }}', path: java/out, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'check-${{ matrix.name }}', path: java/check, retention-days: 5 }
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, pattern: 'installer-*', merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l files
+          for file in Windows-64bit.exe Windows-64bit.msi Windows-32bit.exe Windows-32bit.msi Mac-Apple-Silicon.dmg Mac-Apple-Silicon.zip Mac-Intel.dmg Mac-Intel.zip; do
+            test -s "files/Sara-Lanka-Java-$file"
+          done
+          notes=$(printf 'Java version.\n\nWindows 64 bit: Sara-Lanka-Java-Windows-64bit.exe\nWindows 32 bit: Sara-Lanka-Java-Windows-32bit.exe\nMac (M1 and newer): Sara-Lanka-Java-Mac-Apple-Silicon.dmg\nMac (Intel): Sara-Lanka-Java-Mac-Intel.dmg\n\nThe .msi and .zip files are for the automatic update.')
+          # A draft until every file is uploaded, so no program sees a half finished version
+          gh release create "v$APP_VERSION" files/* --draft --target "$GITHUB_SHA" --title "Version $APP_VERSION (Java)" --notes "$notes"
+          gh release edit "v$APP_VERSION" --draft=false --latest=false
+
+  update:
+    name: Update the version before
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SARA_LANKA_DATA: ${{ github.workspace }}/data
+    steps:
+      - name: Find the version before
+        shell: bash
+        run: |
+          before=$(gh release list --limit 30 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName | select(startswith("v2."))] | .[]' | grep -vx "v$APP_VERSION" | sort -V | tail -1 || true)
+          echo "BEFORE=$before" | tee -a "$GITHUB_ENV"
+      - name: Windows
+        if: runner.os == 'Windows' && env.BEFORE != ''
+        shell: pwsh
+        run: |
+          gh release download $env:BEFORE --pattern Sara-Lanka-Java-Windows-64bit.msi
+          Start-Process msiexec -Wait -ArgumentList '/i', 'Sara-Lanka-Java-Windows-64bit.msi', '/qn', '/norestart'
+          function Get-Exe { Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter "$env:NAME.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          function Get-Installed { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq $env:NAME).DisplayVersion }
+          "Installed: $(Get-Installed)"
+          $app = Start-Process (Get-Exe).FullName -PassThru
+          for ($i = 0; $i -lt 90 -and -not (Select-String -Quiet 'is downloaded' "$env:SARA_LANKA_DATA\desktop-0.log" -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
+          Get-Process | Where-Object MainWindowTitle -like 'Sara Lanka*' | ForEach-Object { $_.CloseMainWindow() }
+          for ($i = 0; $i -lt 60 -and (Get-Installed) -ne $env:APP_VERSION; $i++) { Start-Sleep 2 }
+          Get-Content "$env:SARA_LANKA_DATA\desktop-0.log", "$env:SARA_LANKA_DATA\update\update.log" -ErrorAction SilentlyContinue
+          "Now: $(Get-Installed)"
+          if ((Get-Installed) -ne $env:APP_VERSION -or -not (Get-Exe)) { throw 'The program did not update itself' }
+      - name: Mac
+        if: runner.os == 'macOS' && env.BEFORE != ''
+        run: |
+          gh release download "$BEFORE" --pattern Sara-Lanka-Java-Mac-Apple-Silicon.zip
+          app="/Applications/$NAME.app"
+          ditto -xk Sara-Lanka-Java-Mac-Apple-Silicon.zip /Applications
+          version() { /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist"; }
+          echo "Installed: $(version)"
+          open "$app" --env SARA_LANKA_DATA="$SARA_LANKA_DATA"
+          for i in $(seq 90); do grep -q 'is downloaded' "$SARA_LANKA_DATA/desktop-0.log" 2>/dev/null && break; sleep 2; done
+          osascript -e "tell application \"$NAME\" to quit" || pkill -TERM -f "$app/Contents/MacOS" || true
+          for i in $(seq 60); do [ "$(version 2>/dev/null)" = "$APP_VERSION" ] && break; sleep 2; done
+          cat "$SARA_LANKA_DATA/desktop-0.log" "$SARA_LANKA_DATA/update/update.log" || true
+          echo "Now: $(version)"; test "$(version)" = "$APP_VERSION"
