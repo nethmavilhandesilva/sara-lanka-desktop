@@ -96,11 +96,7 @@ class BillPrinting {
             Bill bill = new Bill(numbered.billNo, customer, numbered.loan, lines, combine);
             settings.set(Settings.LAST_BILL, Json.object("billNo", numbered.billNo, "total", bill.getTotal()));
             whenPrinted.run();
-            String problem = printer.print(printer.layOut(bill), window);
-            if (problem != null) {
-                Ui.message(window, Texts.tr("බිල සුරැකිණි, නමුත් කඩදාසියේ මුද්‍රණය වුණේ නැත. මුද්‍රකය පරීක්ෂා කර, මුද්‍රණය කළ ලැයිස්තුවෙන් නැවත මුද්‍රණය කරන්න.")
-                    + "\n\n" + problem);
-            }
+            printer.printSaved(printer.layOut(bill), window);
             confirm(numbered.printToken);
             announcer.announce(bill.getTotal());
             model.refresh();

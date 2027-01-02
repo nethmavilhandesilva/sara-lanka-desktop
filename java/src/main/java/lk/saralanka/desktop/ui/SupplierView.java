@@ -503,7 +503,7 @@ class SupplierView extends VBox implements Screen {
             if (problem != null) {
                 Ui.message(Ui.windowOf(this), Texts.tr("බිල සුරැකිණි, නමුත් ගෙවීම සුරැකුණේ නැත. එය \"සැපයුම්කරු ණය\" පිටුවේ ඇතුළත් කරන්න.") + "\n\n" + problem);
             }
-            sendToPrinter(bill, Json.text(answer, "new_bill_no"));
+            printer.printSaved(layOut(bill, Json.text(answer, "new_bill_no")), Ui.windowOf(this));
             sendSms(request, number, Json.text(answer, "print_token"));
             summaryVersion = "";
             readAhead.remove(query(supplier, null)); // this supplier may get new lines
@@ -523,14 +523,6 @@ class SupplierView extends VBox implements Screen {
             throw new ApiException(422, "No bill number was returned");
         }
         return answer;
-    }
-
-    private void sendToPrinter(SupplierBill bill, String number) {
-        String problem = printer.print(layOut(bill, number), Ui.windowOf(this));
-        if (problem != null) {
-            Ui.message(Ui.windowOf(this), Texts.tr("බිල සුරැකිණි, නමුත් කඩදාසියේ මුද්‍රණය වුණේ නැත. මුද්‍රකය පරීක්ෂා කර, මුද්‍රණය කළ ලැයිස්තුවෙන් නැවත මුද්‍රණය කරන්න.")
-                + "\n\n" + problem);
-        }
     }
 
     /** The server sends the SMS and email copy. For a copy of an old bill only when there is a phone number. */

@@ -251,10 +251,7 @@ class SupplierLoansView extends VBox implements Screen {
     }
 
     private void print(SupplierBill bill, String number) {
-        String problem = printer.print(SupplierThermalBill.layOut(bill, number, false, SupplierThermalBill.WIDTH_3_INCH), Ui.windowOf(this));
-        if (problem != null) {
-            Ui.message(Ui.windowOf(this), problem);
-        }
+        printer.printSaved(SupplierThermalBill.layOut(bill, number, false, SupplierThermalBill.WIDTH_3_INCH), Ui.windowOf(this));
     }
 
     private void sendSms(JsonObject sms) {

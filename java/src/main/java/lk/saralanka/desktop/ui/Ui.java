@@ -1,5 +1,6 @@
 package lk.saralanka.desktop.ui;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -16,7 +17,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
+import javafx.stage.Popup;
 import javafx.stage.Window;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 import lk.saralanka.desktop.Shop;
 import lk.saralanka.desktop.Texts;
@@ -39,6 +42,9 @@ public final class Ui {
 
     /** Fonts with Sinhala letters: Windows, Mac, others. */
     private static final List<String> SINHALA_FONTS = List.of("Iskoola Pota", "Nirmala UI", "Sinhala Sangam MN", "Sinhala MN", "Noto Sans Sinhala");
+    private static final double NOTE_WIDTH = 420;
+    private static final double NOTE_MARGIN = 60;
+    private static final Duration NOTE_TIME = Duration.seconds(6);
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Colombo"));
     private static final String DIGITS = "\\d*\\.?\\d*";
 
@@ -239,6 +245,24 @@ public final class Ui {
 
     public static void message(Window owner, String text) {
         alert(owner, Alert.AlertType.INFORMATION, text, okButton()).showAndWait();
+    }
+
+    /** A small note at the bottom of the window that goes away by itself. Nobody has to answer it. */
+    public static void note(Window owner, String text) {
+        Label label = FormPage.wrapped(text, "");
+        label.setMaxWidth(NOTE_WIDTH);
+        label.setStyle("-fx-background-color: #ffc107; -fx-text-fill: black; -fx-background-radius: 8; -fx-padding: 12 16; -fx-font-size: 14px;"
+            + " -fx-font-weight: bold; -fx-font-family: '" + screenFont() + "';");
+        Popup popup = new Popup();
+        popup.getContent().add(label);
+        popup.setOnShown(event -> {
+            popup.setX(owner.getX() + owner.getWidth() - popup.getWidth() - NOTE_MARGIN);
+            popup.setY(owner.getY() + owner.getHeight() - popup.getHeight() - NOTE_MARGIN);
+        });
+        popup.show(owner);
+        PauseTransition time = new PauseTransition(NOTE_TIME);
+        time.setOnFinished(event -> popup.hide());
+        time.play();
     }
 
     /** A message for the time something takes; the caller shows and closes it. */

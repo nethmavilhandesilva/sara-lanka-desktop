@@ -32,6 +32,8 @@ class BillPrinter {
     /** White space beside the bill, so its last letters are not cut off. */
     private static final double SIDE_MARGIN = 6;
 
+    private static boolean toldNoPrinter;
+
     private final Settings settings;
 
     BillPrinter(Settings settings) {
@@ -52,6 +54,22 @@ class BillPrinter {
      */
     String print(Printout bill, Window owner) {
         return print(bill, owner, MODE_DIALOG.equals(settings.get(Settings.PRINT_MODE, MODE_DIRECT)));
+    }
+
+    /**
+     * Prints a bill that is already saved. A problem is only shown as a small note, so the cashier can go on at once; on a computer
+     * without any printer only the first time.
+     */
+    void printSaved(Printout bill, Window owner) {
+        String problem = print(bill, owner);
+        if (problem == null) {
+            return;
+        }
+        boolean hasPrinter = !Printer.getAllPrinters().isEmpty();
+        if (hasPrinter || !toldNoPrinter) {
+            Ui.note(owner, Texts.tr("බිල සුරැකිණි, නමුත් කඩදාසියේ මුද්‍රණය වුණේ නැත. මුද්‍රකය පරීක්ෂා කර, මුද්‍රණය කළ ලැයිස්තුවෙන් නැවත මුද්‍රණය කරන්න.") + "\n" + problem);
+        }
+        toldNoPrinter = !hasPrinter;
     }
 
     /** The same, but the print window of the system is always shown first. */
