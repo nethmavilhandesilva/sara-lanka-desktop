@@ -1,4 +1,6 @@
-# Builds the Java program for Windows (32 and 64 bit) and Mac, installs and checks it there, and publishes it.
+# First publishes a small update, which is only the program's own jar: the installed programs can have it after a minute or two.
+# Then builds the whole program for Windows (32 and 64 bit) and Mac, installs and checks it there, and adds the installers to the
+# same release. If that check fails, the release is withdrawn: no more programs download it.
 # The release is not marked as "latest": that mark belongs to version 1.x, whose programs look for it.
 name: Java release
 
@@ -11,16 +13,52 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: java-release
-  cancel-in-progress: false
-
 env:
   NAME: Sara Lanka Desktop Java
   APP_VERSION: 2.0.${{ github.run_number }}
 
 jobs:
+  small:
+    name: Small update
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: { group: java-small, cancel-in-progress: false }
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: java
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: JDK 11 with JavaFX
+        uses: actions/setup-java@v5
+        with: { distribution: zulu, java-version: '11', java-package: jdk+fx, cache: maven, cache-dependency-path: java/pom.xml }
+      - name: Compile and test
+        run: |
+          # The server with the libraries sometimes refuses a request
+          for try in 1 2 3; do mvn --batch-mode --no-transfer-progress dependency:go-offline > /dev/null && break; sleep 15; done
+          mvn --batch-mode --no-transfer-progress -Dapp.version="$APP_VERSION" package
+      - name: Check every screen
+        run: |
+          mkdir -p ~/.fonts && cp src/main/resources/lk/saralanka/desktop/NotoSansSinhala-Bold.ttf ~/.fonts && fc-cache -f
+          timeout 240 xvfb-run -a -s '-screen 0 1400x900x24' java -Dprism.order=sw -Dfile.encoding=UTF-8 -cp 'target/app/*' lk.saralanka.desktop.Launcher "--self-check=$PWD/check" || echo "exit $?"
+          cat check/result.txt; grep -q '^PASSED' check/result.txt
+      - name: Publish
+        run: |
+          base=$(sed -n 's/^base=//p' target/classes/lk/saralanka/desktop/version.properties)
+          cp target/app/sara-lanka-desktop.jar "$RUNNER_TEMP/Sara-Lanka-Java-App-$base.jar"
+          notes=$(printf 'Java version.\n\nThe installers follow a few minutes later:\nWindows 64 bit: Sara-Lanka-Java-Windows-64bit.exe\nWindows 32 bit: Sara-Lanka-Java-Windows-32bit.exe\nMac (M1 and newer): Sara-Lanka-Java-Mac-Apple-Silicon.dmg\nMac (Intel): Sara-Lanka-Java-Mac-Intel.dmg\n\nThe .jar, .msi and .zip files are for the automatic update.')
+          # A draft until the file is uploaded, so no program sees a half finished version
+          gh release create "v$APP_VERSION" "$RUNNER_TEMP/Sara-Lanka-Java-App-$base.jar" --draft --target "$GITHUB_SHA" --title "Version $APP_VERSION (Java)" --notes "$notes"
+          gh release edit "v$APP_VERSION" --draft=false --latest=false
+
   build:
+    needs: small
+    # A newer version replaces the build of an older one
+    concurrency: { group: 'java-build-${{ matrix.name }}', cancel-in-progress: true }
     strategy:
       fail-fast: false
       matrix:
@@ -107,15 +145,25 @@ jobs:
           for file in Windows-64bit.exe Windows-64bit.msi Windows-32bit.exe Windows-32bit.msi Mac-Apple-Silicon.dmg Mac-Apple-Silicon.zip Mac-Intel.dmg Mac-Intel.zip; do
             test -s "files/Sara-Lanka-Java-$file"
           done
-          notes=$(printf 'Java version.\n\nWindows 64 bit: Sara-Lanka-Java-Windows-64bit.exe\nWindows 32 bit: Sara-Lanka-Java-Windows-32bit.exe\nMac (M1 and newer): Sara-Lanka-Java-Mac-Apple-Silicon.dmg\nMac (Intel): Sara-Lanka-Java-Mac-Intel.dmg\n\nThe .msi and .zip files are for the automatic update.')
-          # A draft until every file is uploaded, so no program sees a half finished version
-          gh release create "v$APP_VERSION" files/* --draft --target "$GITHUB_SHA" --title "Version $APP_VERSION (Java)" --notes "$notes"
-          gh release edit "v$APP_VERSION" --draft=false --latest=false
+          gh release upload "v$APP_VERSION" files/* --clobber
+
+  withdraw:
+    name: Withdraw a version that does not work on Windows or Mac
+    needs: build
+    if: ${{ failure() && needs.build.result == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "v$APP_VERSION" --prerelease # the programs ignore it then
 
   pictures:
     name: Publish the pictures of the check
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -148,8 +196,12 @@ jobs:
       - name: Find the version before
         shell: bash
         run: |
-          before=$(gh release list --limit 30 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName | select(startswith("v2."))] | .[]' | grep -vx "v$APP_VERSION" | sort -V | tail -1 || true)
-          echo "BEFORE=$before" | tee -a "$GITHUB_ENV"
+          # The newest older version that has installers
+          for tag in $(gh release list --limit 40 --json tagName,isDraft,isPrerelease --jq '.[] | select((.isDraft or .isPrerelease) | not) | .tagName | select(startswith("v2."))' | grep -vx "v$APP_VERSION" | sort -Vr); do
+            if [ "$(gh release view "$tag" --json assets --jq '[.assets[].name | select(endswith(".msi") or endswith(".zip"))] | length')" -ge 4 ]; then
+              echo "BEFORE=$tag" | tee -a "$GITHUB_ENV"; break
+            fi
+          done
       - name: Windows
         if: runner.os == 'Windows' && env.BEFORE != ''
         shell: pwsh
@@ -162,26 +214,37 @@ jobs:
           # The version is written in the settings file of the installed program
           function Get-Installed { Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter "$env:NAME.cfg" -ErrorAction SilentlyContinue | Select-String 'jpackage.app-version=(.+)' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() } | Select-Object -First 1 }
           "Installed: $(Get-Installed)"
-          $log = "$env:SARA_LANKA_DATA\desktop-0.log"
+          $data = $env:SARA_LANKA_DATA
+          function Test-Log($text) { [bool](Get-Content "$data\desktop-*.log" -ErrorAction SilentlyContinue | Select-String -SimpleMatch -Quiet $text) }
           Start-Process (Get-Exe).FullName
-          for ($i = 0; $i -lt 90 -and -not (Get-Content $log -ErrorAction SilentlyContinue | Select-String -Quiet 'is downloaded'); $i++) { Start-Sleep 2 }
+          for ($i = 0; $i -lt 90 -and -not (Test-Log 'is downloaded'); $i++) { Start-Sleep 2 }
           Get-Process | Where-Object MainWindowTitle -like 'Sara Lanka*' | ForEach-Object { "Closing: $($_.MainWindowTitle) $($_.CloseMainWindow())" }
-          for ($i = 0; $i -lt 60 -and (Get-Installed) -ne $env:APP_VERSION; $i++) { Start-Sleep 2 }
-          Get-Content $log, "$env:SARA_LANKA_DATA\update\update.log" -ErrorAction SilentlyContinue
-          "Now: $(Get-Installed)"
-          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq $env:NAME | Select-Object DisplayName, DisplayVersion, PSPath | Format-List
-          if ((Get-Installed) -ne $env:APP_VERSION -or -not (Get-Exe)) { throw 'The program did not update itself' }
+          # Either the whole program was installed or the small update waits for the next start
+          for ($i = 0; $i -lt 60 -and (Get-Installed) -ne $env:APP_VERSION -and -not (Test-Path "$data\update\app\$env:APP_VERSION.jar"); $i++) { Start-Sleep 2 }
+          Start-Sleep 5
+          Start-Process (Get-Exe).FullName
+          for ($i = 0; $i -lt 30 -and -not (Test-Log "Version $env:APP_VERSION is running"); $i++) { Start-Sleep 2 }
+          Get-Content "$data\desktop-*.log", "$data\update\update.log" -ErrorAction SilentlyContinue
+          "Installed now: $(Get-Installed)"
+          Get-ChildItem "$data\update" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          if (-not (Test-Log "Version $env:APP_VERSION is running")) { throw 'The program did not update itself' }
       - name: Mac
         if: runner.os == 'macOS' && env.BEFORE != ''
         run: |
           gh release download "$BEFORE" --pattern Sara-Lanka-Java-Mac-Apple-Silicon.zip
-          app="/Applications/$NAME.app"
+          app="/Applications/$NAME.app"; data="$SARA_LANKA_DATA"
           ditto -xk Sara-Lanka-Java-Mac-Apple-Silicon.zip /Applications
           version() { /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist"; }
+          logged() { cat "$data"/desktop-*.log 2>/dev/null | grep -qF "$1"; }
           echo "Installed: $(version)"
-          open "$app" --env SARA_LANKA_DATA="$SARA_LANKA_DATA"
-          for i in $(seq 90); do grep -q 'is downloaded' "$SARA_LANKA_DATA/desktop-0.log" 2>/dev/null && break; sleep 2; done
+          open "$app" --env SARA_LANKA_DATA="$data"
+          for i in $(seq 90); do logged 'is downloaded' && break; sleep 2; done
           osascript -e "tell application \"$NAME\" to quit" || pkill -TERM -f "$app/Contents/MacOS" || true
-          for i in $(seq 60); do [ "$(version 2>/dev/null)" = "$APP_VERSION" ] && break; sleep 2; done
-          cat "$SARA_LANKA_DATA/desktop-0.log" "$SARA_LANKA_DATA/update/update.log" || true
-          echo "Now: $(version)"; test "$(version)" = "$APP_VERSION"
+          # Either the whole program was installed or the small update waits for the next start
+          for i in $(seq 60); do [ "$(version 2>/dev/null)" = "$APP_VERSION" ] || [ -f "$data/update/app/$APP_VERSION.jar" ] && break; sleep 2; done
+          sleep 5
+          open "$app" --env SARA_LANKA_DATA="$data"
+          for i in $(seq 30); do logged "Version $APP_VERSION is running" && break; sleep 2; done
+          cat "$data"/desktop-*.log "$data/update/update.log" || true
+          echo "Installed now: $(version)"; ls -lR "$data/update" || true
+          logged "Version $APP_VERSION is running"
