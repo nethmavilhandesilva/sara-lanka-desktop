@@ -18,6 +18,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
+import lk.saralanka.desktop.Shop;
 import lk.saralanka.desktop.Texts;
 
 import java.math.BigDecimal;
@@ -38,16 +39,29 @@ public final class Ui {
 
     /** Fonts with Sinhala letters: Windows, Mac, others. */
     private static final List<String> SINHALA_FONTS = List.of("Iskoola Pota", "Nirmala UI", "Sinhala Sangam MN", "Sinhala MN", "Noto Sans Sinhala");
+    private static final String BOLD_FONT = "Noto Sans Sinhala";
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Colombo"));
     private static final String DIGITS = "\\d*\\.?\\d*";
 
     private Ui() {
     }
 
-    /** The font for all texts of the program. */
+    /** The font for bills and other printed papers. */
     public static String fontFamily() {
         List<String> installed = Font.getFamilies();
         return SINHALA_FONTS.stream().filter(installed::contains).findFirst().orElse("System");
+    }
+
+    /** The font for the screens. The Sinhala font of the Mac has no bold letters, so there the program brings its own one. */
+    public static String screenFont() {
+        String family = fontFamily();
+        if (!family.startsWith("Sinhala")) {
+            return family;
+        }
+        if (!Font.getFamilies().contains(BOLD_FONT)) {
+            Font.loadFont(Shop.class.getResourceAsStream("NotoSansSinhala-Bold.ttf"), 14);
+        }
+        return Font.getFamilies().contains(BOLD_FONT) ? BOLD_FONT : family;
     }
 
     /** For example 1,234.50 */
@@ -249,7 +263,7 @@ public final class Ui {
         alert.initOwner(owner);
         alert.setHeaderText(null);
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        alert.getDialogPane().setStyle("-fx-font-family: '" + fontFamily() + "';");
+        alert.getDialogPane().setStyle("-fx-font-family: '" + screenFont() + "';");
         return alert;
     }
 }
