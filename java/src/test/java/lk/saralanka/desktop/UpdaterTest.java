@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import lk.saralanka.desktop.data.Json;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,6 +24,16 @@ class UpdaterTest {
         assertTrue(Updater.isNewer("2.1.0", "2.0.99"));
         assertFalse(Updater.isNewer("2.0.9", "2.0.9"));
         assertFalse(Updater.isNewer("", "2.0.9"));
+    }
+
+    @Test
+    void looksOnMondaysAndOnceWhenMondayWasMissed() {
+        LocalDate monday = LocalDate.of(2027, 1, 4);
+        assertTrue(Updater.isDue(monday, monday));
+        assertFalse(Updater.isDue(monday, monday.plusDays(1)));
+        assertFalse(Updater.isDue(monday.plusDays(2), monday.plusDays(6)));
+        assertTrue(Updater.isDue(monday.minusDays(1), monday.plusDays(3)));
+        assertTrue(Updater.isDue(LocalDate.MIN, monday.plusDays(3)));
     }
 
     @Test
