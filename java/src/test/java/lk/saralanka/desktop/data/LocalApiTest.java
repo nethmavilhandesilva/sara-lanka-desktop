@@ -41,6 +41,8 @@ class LocalApiTest {
                     return ApiResponse.ok(Json.element(List.of(Json.object("no", "CA", "type", "Carrot", "bag_real_price", "0.50"))));
                 case "/api/supplier-commissions":
                     return ApiResponse.ok(Json.element(List.of(Json.object("supplier_code", "NIM", "commission_type", "S", "commission_value", "10"))));
+                case "/api/suppliers/screen?summary=0&supplier=NIM":
+                    return ApiResponse.ok(Json.object("bill_v", "1", "bill", Json.object("details", List.of(Json.object("id", 7)), "loan", 50)));
                 default:
                     throw new OfflineException(true);
             }
@@ -95,6 +97,19 @@ class LocalApiTest {
         long id = Json.id(Json.child(enter("a", "CA"), "sale"));
         assertEquals(503, call("POST", "/sales/mark-printed", Json.object("sales_ids", List.of(id))).getStatus());
         assertEquals(1, Json.objects(call("GET", "/sales", null).getObject(), "sales").size());
+    }
+
+    @Test
+    void showsASupplierBillAgainWithoutTheServer() {
+        String known = "/suppliers/known-bill?supplier=NIM";
+        assertFalse(call("GET", known, null).getObject().has("bill"), "never read");
+        call("GET", "/suppliers/screen?summary=0&supplier=NIM", null);
+        enter("a", "CA");
+        JsonObject bill = Json.child(call("GET", known, null).getObject(), "bill");
+        assertEquals(2, Json.objects(bill, "details").size()); // the line of the server and the new one
+        assertEquals(50, Json.number(bill, "loan"), 0.0001);
+        call("POST", "/suppliers/mark-as-printed", Json.object("supplier_code", "NIM", "transaction_ids", List.of(7)));
+        assertFalse(call("GET", known, null).getObject().has("bill"), "these lines have a bill number now");
     }
 
     @Test
