@@ -14,6 +14,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import lk.saralanka.desktop.data.ApiRequest;
 import lk.saralanka.desktop.data.DataLock;
@@ -172,7 +173,7 @@ public class SelfCheck extends Application {
         done.add(picture + ": " + number.get());
     }
 
-    /** No button or field may be outside the window, and in Sinhala no button or title may be only in English. */
+    /** No button or field may be outside the window, all letters must be bold, and in Sinhala no button or title may be only in English. */
     private void checkLayout(String screen) {
         Parent root = stage.getScene().getRoot();
         List<Node> nodes = new ArrayList<>();
@@ -185,11 +186,18 @@ public class SelfCheck extends Application {
             if (isVisible(node) && isCutOff(node, place)) {
                 problems.add(screen + ": outside the window: " + node);
             }
+            if (node instanceof Labeled && !isBold(((Labeled) node).getFont())) {
+                problems.add(screen + ": not in bold letters: " + ((Labeled) node).getText() + " " + ((Labeled) node).getFont());
+            }
             boolean isOwnText = node instanceof Button || node.getStyleClass().stream().anyMatch(TITLES::contains);
             if (isOwnText && !Texts.isEnglish() && !isSinhala(((Labeled) node).getText())) {
                 problems.add(screen + ": only in English: " + ((Labeled) node).getText());
             }
         }
+    }
+
+    private static boolean isBold(Font font) {
+        return font.getFamily().equals(Ui.screenFont()) && font.getStyle().contains("Bold");
     }
 
     /** Outside the window, or outside the strip or bar it stands in. */
