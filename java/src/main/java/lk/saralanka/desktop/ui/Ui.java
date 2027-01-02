@@ -241,6 +241,11 @@ public final class Ui {
         alert(owner, Alert.AlertType.INFORMATION, text, okButton()).showAndWait();
     }
 
+    /** A message for the time something takes; the caller shows and closes it. */
+    public static Alert waiting(Window owner, String text) {
+        return alert(owner, Alert.AlertType.INFORMATION, text, cancelButton());
+    }
+
     public static boolean confirm(Window owner, String text) {
         ButtonType ok = okButton();
         return alert(owner, Alert.AlertType.CONFIRMATION, text, ok, cancelButton()).showAndWait().filter(ok::equals).isPresent();
