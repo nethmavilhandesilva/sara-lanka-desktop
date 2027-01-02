@@ -836,5 +836,7 @@
   "මෙම පරිගණකයේ පමණක් ඇති පේළි:": "Lines that are only on this computer:",
   "ඒවා මෙම දවසේ වාර්තාවට ඇතුළත් නොවේ. පළමුව විවෘත බිල්පත් රඳවන්න (F5), නැතහොත් ඊළඟ දවසට තබා ඉදිරියට යන්න.": "They will not be part of this day's report. Hold (F5) the open bills first, or continue and keep them for the next day.",
   "ගෙවීමට ඇති මුදල": "To pay",
-  "අද තොග සහ විකුණුම් කළමනාකරණයට පිවිසෙන්න": "Sign in to manage today's stock and sales"
+  "අද තොග සහ විකුණුම් කළමනාකරණයට පිවිසෙන්න": "Sign in to manage today's stock and sales",
+  "නව අනුවාදයක් සොයමින් සහ බාගත කරමින්... වැඩසටහන ස්වයංක්‍රීයව නැවත ආරම්භ වේ.": "Looking for a new version and downloading it... The program restarts by itself.",
+  "මුද්‍රණය නොකළ බිල්පත් එලෙසම පවතී.": "Unprinted bills stay as they are."
 }
