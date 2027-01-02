@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
@@ -21,7 +20,7 @@ class LoanDetailReport extends ReportScreen {
 
     private static final String ALL_LOANS = "/customers-loans/data?start_date=2000-01-01&end_date=2100-12-31";
 
-    private final ComboBox<Choice> customer = choices(Texts.tr("-- සියලුම ණය කරුවන් --"));
+    private final ChoiceField customer = new ChoiceField(Texts.tr("-- සියලුම ණය කරුවන් --"));
     private final DatePicker from = Ui.datePicker(null);
     private final DatePicker to = Ui.datePicker(null);
     private List<JsonObject> loans = List.of();
@@ -33,7 +32,7 @@ class LoanDetailReport extends ReportScreen {
         addDates(from, to);
         addButton(Texts.tr("අද"), () -> showDays(today));
         addButton(Texts.tr("සියලුම දින"), () -> showDays(null));
-        customer.setOnAction(event -> showLoans());
+        customer.setWhenChosen(() -> showLoans());
         from.valueProperty().addListener((property, before, date) -> showLoans());
         to.valueProperty().addListener((property, before, date) -> showLoans());
     }
@@ -42,7 +41,7 @@ class LoanDetailReport extends ReportScreen {
     public void start() {
         getSession().run(() -> getSession().request("GET", ALL_LOANS, null).getObject(), data -> {
             loans = Json.objects(data, "loans").stream().filter(loan -> isTaken(loan) || "old".equals(Json.text(loan, "loan_type"))).collect(Collectors.toList());
-            loans.stream().map(LoanDetailReport::codeOf).distinct().sorted().forEach(code -> customer.getItems().add(new Choice(code, code)));
+            loans.stream().map(LoanDetailReport::codeOf).distinct().sorted().forEach(code -> customer.getItems().add(new ChoiceField.Choice(code, code)));
             String day = Json.textOrEmpty(data, "settingDate");
             today = day.length() < 10 ? LocalDate.now() : LocalDate.parse(day.substring(0, 10));
             showDays(today);
@@ -56,7 +55,7 @@ class LoanDetailReport extends ReportScreen {
     }
 
     private void showLoans() {
-        show(build(loans, codeOf(customer), Ui.dateOf(from), Ui.dateOf(to)));
+        show(build(loans, customer.getCode(), Ui.dateOf(from), Ui.dateOf(to)));
     }
 
     private static boolean isTaken(JsonObject loan) {

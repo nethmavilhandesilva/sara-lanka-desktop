@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
 import lk.saralanka.desktop.Shop;
@@ -17,8 +16,8 @@ import java.util.stream.Collectors;
 /** Today's sales added up for every item and price. For one supplier or item, also the commission and what is left. */
 class PriceSummary extends ReportScreen {
 
-    private final ComboBox<Choice> supplier = choices(Texts.tr("-- සියලුම --"));
-    private final ComboBox<Choice> item = choices(Texts.tr("-- සියලුම --"));
+    private final ChoiceField supplier = new ChoiceField(Texts.tr("-- සියලුම --"));
+    private final ChoiceField item = new ChoiceField(Texts.tr("-- සියලුම --"));
     private List<JsonObject> sales = List.of();
     private String date = "";
 
@@ -26,8 +25,8 @@ class PriceSummary extends ReportScreen {
         super(session, settings, Texts.tr("මිල එකතුව"));
         addFilter(Texts.tr("සැපයුම්කරු කේතය"), supplier);
         addFilter(Texts.tr("භාණ්ඩ කේතය"), item);
-        supplier.setOnAction(event -> showSummary());
-        item.setOnAction(event -> showSummary());
+        supplier.setWhenChosen(() -> showSummary());
+        item.setWhenChosen(() -> showSummary());
     }
 
     @Override
@@ -36,16 +35,16 @@ class PriceSummary extends ReportScreen {
             sales = Json.objects(data, "sales");
             date = Json.textOrEmpty(data, "date");
             sales.stream().map(sale -> Json.code(sale, "supplier_code")).filter(code -> !code.isEmpty()).distinct().sorted()
-                .forEach(code -> supplier.getItems().add(new Choice(code, code)));
+                .forEach(code -> supplier.getItems().add(new ChoiceField.Choice(code, code)));
             Map<String, String> items = new TreeMap<>();
             sales.forEach(sale -> items.putIfAbsent(Json.code(sale, "item_code"), Json.textOrEmpty(sale, "item_name")));
-            items.forEach((code, name) -> item.getItems().add(new Choice(code, code + " - " + name)));
+            items.forEach((code, name) -> item.getItems().add(new ChoiceField.Choice(code, code + " - " + name)));
             showSummary();
         }, this::failed);
     }
 
     private void showSummary() {
-        show(build(sales, codeOf(supplier), codeOf(item), date));
+        show(build(sales, supplier.getCode(), item.getCode(), date));
     }
 
     /** All lines of one item with the same price. */

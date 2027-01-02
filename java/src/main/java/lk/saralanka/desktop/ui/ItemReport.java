@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
@@ -13,7 +12,7 @@ import java.util.List;
 /** All sales of one item: today's, or those of earlier days with the manager's password. */
 class ItemReport extends ReportScreen {
 
-    private final ComboBox<Choice> item = choices(Texts.tr("-- අයිතමයක් තෝරන්න --"));
+    private final ChoiceField item = new ChoiceField(Texts.tr("-- අයිතමයක් තෝරන්න --"));
     private final DatePicker from = Ui.datePicker(null);
     private final DatePicker to = Ui.datePicker(null);
 
@@ -31,7 +30,7 @@ class ItemReport extends ReportScreen {
     }
 
     private void read() {
-        String code = codeOf(item);
+        String code = item.getCode();
         if (code.isEmpty()) {
             Ui.message(Ui.windowOf(this), Texts.tr("භාණ්ඩයක් තෝරන්න"));
             return;

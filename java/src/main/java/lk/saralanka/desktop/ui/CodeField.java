@@ -79,6 +79,7 @@ class CodeField extends TextField {
         table.setFocusTraversable(false);
         table.setPlaceholder(new Label("-"));
         table.getStyleClass().add("code-table");
+        table.setStyle("-fx-font-family: '" + Ui.screenFont() + "';");
         table.setRowFactory(view -> {
             TableRow<JsonObject> row = new TableRow<>();
             row.setOnMouseClicked(event -> {

@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.TextField;
 import lk.saralanka.desktop.Session;
@@ -20,10 +19,10 @@ class SalesReport extends ReportScreen {
 
     private static final String TITLE = "සකස් කළ විකුණුම් සාරාංශය";
 
-    private final ComboBox<Choice> supplier = choices(Texts.tr("-- සියලුම --"));
-    private final ComboBox<Choice> item = choices(Texts.tr("-- සියලුම --"));
-    private final ComboBox<Choice> customer = choices(Texts.tr("-- සියලුම පාරිභෝගිකයන් --"));
-    private final ComboBox<Choice> billNo = choices(Texts.tr("-- සියලුම --"));
+    private final ChoiceField supplier = new ChoiceField(Texts.tr("-- සියලුම --"));
+    private final ChoiceField item = new ChoiceField(Texts.tr("-- සියලුම --"));
+    private final ChoiceField customer = new ChoiceField(Texts.tr("-- සියලුම පාරිභෝගිකයන් --"));
+    private final ChoiceField billNo = new ChoiceField(Texts.tr("-- සියලුම --"));
     private final DatePicker from = Ui.datePicker(null);
     private final DatePicker to = Ui.datePicker(null);
     private final TextField smallest = Ui.numeric(Ui.field("0.00", 110));
@@ -52,8 +51,8 @@ class SalesReport extends ReportScreen {
     private void read() {
         String first = Ui.dateOf(from);
         String last = Ui.dateOf(to);
-        String address = "/sales-report?supplier_code=" + encode(codeOf(supplier)) + "&item_code=" + encode(codeOf(item)) + "&customer_code="
-            + encode(codeOf(customer)) + "&bill_no=" + encode(codeOf(billNo)) + "&start_date=" + first + "&end_date=" + last;
+        String address = "/sales-report?supplier_code=" + encode(supplier.getCode()) + "&item_code=" + encode(item.getCode()) + "&customer_code="
+            + encode(customer.getCode()) + "&bill_no=" + encode(billNo.getCode()) + "&start_date=" + first + "&end_date=" + last;
         double least = Json.number(smallest.getText());
         double most = largest.getText().isEmpty() ? Double.MAX_VALUE : Json.number(largest.getText());
         load(() -> {

@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
 import lk.saralanka.desktop.Texts;
@@ -10,12 +9,12 @@ import lk.saralanka.desktop.data.Json;
 /** Everything about one supplier: address, advance, sales and payments. */
 class FarmerReport extends ReportScreen {
 
-    private final ComboBox<Choice> supplier = choices(Texts.tr("ගොවි කේතය තෝරන්න..."));
+    private final ChoiceField supplier = new ChoiceField(Texts.tr("ගොවි කේතය තෝරන්න..."));
 
     FarmerReport(Session session, Settings settings) {
         super(session, settings, Texts.tr("සැපයුම්කරු වාර්තාව"));
         addFilter(Texts.tr("වාර්තාව බැලීම සඳහා සැපයුම්කරු තෝරන්න"), supplier);
-        supplier.setOnAction(event -> read());
+        supplier.setWhenChosen(() -> read());
     }
 
     @Override
@@ -24,7 +23,7 @@ class FarmerReport extends ReportScreen {
     }
 
     private void read() {
-        String code = codeOf(supplier);
+        String code = supplier.getCode();
         if (code.isEmpty()) {
             show(null);
         } else {

@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
@@ -13,7 +12,7 @@ import java.util.List;
 /** The loans of one customer with the balance after each line. */
 class CustomerLoanReport extends ReportScreen {
 
-    private final ComboBox<Choice> customer = choices(Texts.tr("-- තෝරන්න --"));
+    private final ChoiceField customer = new ChoiceField(Texts.tr("-- තෝරන්න --"));
     private final DatePicker from = Ui.datePicker(null);
     private final DatePicker to = Ui.datePicker(null);
 
@@ -31,7 +30,7 @@ class CustomerLoanReport extends ReportScreen {
     }
 
     private void read() {
-        String code = codeOf(customer);
+        String code = customer.getCode();
         if (code.isEmpty()) {
             Ui.message(Ui.windowOf(this), Texts.tr("කරුණාකර ගැනුම්කරු තෝරන්න"));
             return;

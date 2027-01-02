@@ -5,7 +5,6 @@ import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -114,44 +113,15 @@ abstract class ReportScreen extends VBox implements Screen {
         addFilter(Texts.tr("අවසන් දිනය"), to);
     }
 
-    /** A list to choose a code from; its first entry stands for no choice. */
-    static ComboBox<Choice> choices(String noChoice) {
-        ComboBox<Choice> box = new ComboBox<>();
-        box.setPrefWidth(230);
-        box.getItems().add(new Choice("", noChoice));
-        box.getSelectionModel().select(0);
-        return box;
-    }
-
-    /** One entry of a choice list. */
-    static final class Choice {
-        private final String code;
-        private final String text;
-
-        Choice(String code, String text) {
-            this.code = code;
-            this.text = text;
-        }
-
-        @Override
-        public String toString() {
-            return text;
-        }
-    }
-
-    static String codeOf(ComboBox<Choice> box) {
-        return box.getValue() == null ? "" : box.getValue().code;
-    }
-
     /** Reads a list from the server and adds "code - name" for each record. */
-    final void fill(ComboBox<Choice> box, String address, String listField, String codeField, String nameField) {
+    final void fill(ChoiceField box, String address, String listField, String codeField, String nameField) {
         session.run(() -> {
             ApiResponse answer = session.request("GET", address, null);
             return listField == null ? Json.objects(answer.getArray()) : Json.objects(answer.getObject(), listField);
         }, list -> list.forEach(record -> {
             String code = Json.textOrEmpty(record, codeField);
             String name = nameField == null ? "" : Json.textOrEmpty(record, nameField);
-            box.getItems().add(new Choice(code, name.isEmpty() ? code : code + " - " + name));
+            box.getItems().add(new ChoiceField.Choice(code, name.isEmpty() ? code : code + " - " + name));
         }), this::failed);
     }
 

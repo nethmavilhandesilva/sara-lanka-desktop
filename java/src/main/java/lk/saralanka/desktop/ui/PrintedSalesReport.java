@@ -1,7 +1,6 @@
 package lk.saralanka.desktop.ui;
 
 import com.google.gson.JsonObject;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import lk.saralanka.desktop.Session;
 import lk.saralanka.desktop.Settings;
@@ -16,14 +15,14 @@ class PrintedSalesReport extends ReportScreen {
 
     private static final String CREDIT = "Y";
 
-    private final ComboBox<Choice> kind = choices(Texts.tr("අත්පිට මුදල් (Cash)"));
+    private final ChoiceField kind = new ChoiceField(Texts.tr("අත්පිට මුදල් (Cash)"));
     private final DatePicker from = Ui.datePicker(null);
     private final DatePicker to = Ui.datePicker(null);
 
     PrintedSalesReport(Session session, Settings settings) {
         super(session, settings, Texts.tr("මුද්‍රිත විකුණුම් වාර්තාව"));
-        kind.getItems().add(new Choice(CREDIT, Texts.tr("ණය (Credit)")));
-        kind.setOnAction(event -> start());
+        kind.getItems().add(new ChoiceField.Choice(CREDIT, Texts.tr("ණය (Credit)")));
+        kind.setWhenChosen(() -> start());
         addFilter(Texts.tr("ගනුදෙනු වර්ගය"), kind);
         addDates(from, to);
         addButton(Texts.tr("සෙවීම (Search)"), this::start);
@@ -31,7 +30,7 @@ class PrintedSalesReport extends ReportScreen {
 
     @Override
     public void start() {
-        boolean isCredit = CREDIT.equals(codeOf(kind));
+        boolean isCredit = CREDIT.equals(kind.getCode());
         String first = Ui.dateOf(from);
         String last = Ui.dateOf(to);
         load(() -> build(Json.child(getSession().request("GET", "/sales-report/printed?transaction_type=" + (isCredit ? "Y" : "N"), null).getObject(), "data"),
