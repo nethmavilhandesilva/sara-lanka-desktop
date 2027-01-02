@@ -25,7 +25,8 @@ public class SupplierScreen {
     private static final List<String> LINE_FIELDS = List.of("id", "supplier_code", "customer_code", "item_name", "weight", "price_per_kg",
         "commission_amount", "total", "packs", "bill_no", "SupplierTotal", "SupplierPricePerKg", "SupplierPackCost", "CustomerPackCost",
         "supplier_bill_printed", "supplier_bill_no", "loan_taken");
-    private static final int MAX_PARTS = 200;
+    /** Enough for all supplier bills of a day. */
+    private static final int MAX_PARTS = 1000;
 
     private final ServerClient server;
     private final ServerLists lists;
@@ -56,13 +57,28 @@ public class SupplierScreen {
         }
     }
 
+    /**
+     * A bill as it was last read, without asking the server, so it can be shown at once; an empty answer when it was never read.
+     * The screen must read it again before it prints.
+     */
+    public ApiResponse readKnown(Map<String, String> parameters, User user) {
+        String supplier = parameters.getOrDefault("supplier", "");
+        String bill = parameters.getOrDefault("bill", "");
+        JsonObject out = new JsonObject();
+        JsonObject part = data(billKey(supplier, bill, user));
+        if (part != null) {
+            out.add("bill", withOwnLines(part, supplier, bill, user));
+        }
+        return ApiResponse.ok(out);
+    }
+
     /** The summary and/or the bill of one supplier. A part the screen already has is left out of the answer. */
     public ApiResponse read(Map<String, String> parameters, User user) {
         boolean withSummary = !"0".equals(parameters.get("summary"));
         String supplier = parameters.getOrDefault("supplier", "");
         String bill = parameters.getOrDefault("bill", "");
         String summaryKey = user.getId() + "|summary";
-        String billKey = user.getId() + "|" + supplier + "|" + bill;
+        String billKey = billKey(supplier, bill, user);
         try {
             ApiResponse answer = server.send("GET", "/suppliers/screen" + query(withSummary, supplier, bill, summaryKey, billKey), null, user.getToken(),
                 ServerClient.READ_TIMEOUT);
@@ -86,13 +102,33 @@ public class SupplierScreen {
             if (part == null) {
                 part = Json.object("details", new JsonArray(), "profile", lists.supplier(supplier), "loan", 0);
             }
-            if (bill.isEmpty()) {
-                part = part.deepCopy();
-                part.add("details", addOwnLines(Json.array(part, "details"), supplier, user));
-            }
-            addPart(out, "bill", part, parameters);
+            addPart(out, "bill", withOwnLines(part, supplier, bill, user), parameters);
         }
         return ApiResponse.ok(out);
+    }
+
+    /** The unprinted lines of this supplier got a bill number: what was read before is wrong now. */
+    public void forgetUnprinted(String supplier, User user) {
+        parts.remove(billKey(supplier, "", user));
+    }
+
+    /** After the day was closed. */
+    public void forgetAll() {
+        parts.clear();
+    }
+
+    private static String billKey(String supplier, String bill, User user) {
+        return user.getId() + "|" + supplier + "|" + bill;
+    }
+
+    /** An unprinted bill also has the lines that are only in SQLite. */
+    private JsonObject withOwnLines(JsonObject part, String supplier, String bill, User user) {
+        if (!bill.isEmpty()) {
+            return part;
+        }
+        JsonObject complete = part.deepCopy();
+        complete.add("details", addOwnLines(Json.array(part, "details"), supplier, user));
+        return complete;
     }
 
     private String query(boolean withSummary, String supplier, String bill, String summaryKey, String billKey) {

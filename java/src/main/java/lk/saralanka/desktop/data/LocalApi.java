@@ -115,9 +115,12 @@ public class LocalApi implements BillingApi {
                 return changeMany(request, "sale_ids");
             case "GET /suppliers/screen":
                 return supplierScreen.read(request.getParameters(), user(request));
+            case "GET /suppliers/known-bill":
+                return supplierScreen.readKnown(request.getParameters(), user(request));
             case "GET /suppliers/bill-status-summary":
                 return supplierSummary(request);
             case "POST /suppliers/mark-as-printed":
+                supplierScreen.forgetUnprinted(Json.textOrEmpty(request.getJson(), "supplier_code"), user(request));
                 return transfer.exclusive(() -> transfer.printSupplierBill(request.getJson(), user(request)));
             case "POST /suppliers/resend-sms":
                 return forwardWithHostedIds(request, "transaction_ids");
@@ -649,6 +652,7 @@ public class LocalApi implements BillingApi {
         }
         return transfer.exclusive(() -> {
             ApiResponse answer = server.send("POST", request.getPath(), request.getJson(), user.getToken(), ServerClient.LONG_TIMEOUT);
+            supplierScreen.forgetAll();
             if (answer.isOk() && Json.isTrue(answer.getObject(), "success")) {
                 sales.setHostedRows(user, List.of());
                 // The held bills are in the history now
