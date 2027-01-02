@@ -26,7 +26,11 @@ import lk.saralanka.desktop.data.Json;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -35,11 +39,15 @@ import java.util.stream.Collectors;
 /**
  * Supplier billing: printed supplier bills on the left, the chosen bill in the middle, suppliers with unprinted lines on
  * the right. F2 shows the bill, F4 prints it. Printing an unprinted bill gives it its number.
+ *
+ * The bills of both lists are read ahead, so a clicked bill is shown at once. It is still read again before it is printed.
  */
 class SupplierView extends VBox implements Screen {
 
     private static final Logger LOG = Logger.getLogger(SupplierView.class.getName());
     private static final Duration REFRESH_EVERY = Duration.seconds(8);
+    /** How many bills are read ahead at the same time; the web server has other work too. */
+    private static final int READERS = 3;
     private static final double PICTURE_SIZE = 60;
     private static final double SMALLEST_PAGE = 700;
     private static final double SMALLEST_ITEM = 80;
@@ -58,7 +66,9 @@ class SupplierView extends VBox implements Screen {
     private List<JsonObject> lines = List.of();
     private double advance;
     private double loan;
+    /** The server has not confirmed the lines yet. They may already be shown as they were read ahead. */
     private boolean loading;
+    private JsonObject shown = new JsonObject();
     private boolean printWhenLoaded;
     private boolean printing;
     /** The amount in the field for the payment is saved together with the bill. */
@@ -67,6 +77,11 @@ class SupplierView extends VBox implements Screen {
     private int opened;
     private String summaryVersion = "";
     private boolean refreshing;
+    private boolean stopped;
+    /** The bills that were read ahead or are waiting for it. */
+    private final Set<String> readAhead = new HashSet<>();
+    private final Deque<String> waiting = new ArrayDeque<>();
+    private int readers;
 
     private final SupplierList printedList = new SupplierList(true, "මුද්‍රණය කළ", bill -> open(Json.text(bill, "supplier_code"), Json.text(bill, "supplier_bill_no")));
     private final SupplierList unprintedList = new SupplierList(false, "මුද්‍රණය නොකළ", bill -> open(Json.text(bill, "supplier_code"), null));
@@ -214,6 +229,7 @@ class SupplierView extends VBox implements Screen {
     @Override
     public void stop() {
         refresh.stop();
+        stopped = true;
     }
 
     /** Reads the side lists. The answer has no lists when nothing changed. */
@@ -228,6 +244,8 @@ class SupplierView extends VBox implements Screen {
             if (summary != null && !printing) {
                 printedList.update(Json.objects(summary, "printed"));
                 unprintedList.update(Json.objects(summary, "unprinted"));
+                addReadAhead(Json.objects(summary, "unprinted"));
+                addReadAhead(Json.objects(summary, "printed"));
             }
             summaryVersion = printing ? "" : Json.textOrEmpty(answer, "summary_v");
         }, problem -> {
@@ -236,13 +254,43 @@ class SupplierView extends VBox implements Screen {
         });
     }
 
+    private void addReadAhead(List<JsonObject> bills) {
+        for (JsonObject bill : bills) {
+            String query = query(Json.textOrEmpty(bill, "supplier_code"), Json.text(bill, "supplier_bill_no"));
+            if (readAhead.add(query)) {
+                waiting.add(query);
+            }
+        }
+        while (readers < READERS && !waiting.isEmpty()) {
+            readers++;
+            readNext();
+        }
+    }
+
+    /** Reads the waiting bills one after the other. The program keeps them, so nothing is done with the answer here. */
+    private void readNext() {
+        String query = stopped ? null : waiting.poll();
+        if (query == null) {
+            readers--;
+            return;
+        }
+        session.run(() -> session.request("GET", "/suppliers/screen?summary=0&" + query, null), answer -> readNext(), problem -> {
+            readAhead.remove(query); // tried again with the next change of the lists
+            readNext();
+        });
+    }
+
     // ------------------------------------------------------------------ the chosen bill
+
+    private static String query(String supplierCode, String number) {
+        return "supplier=" + encode(supplierCode) + (number == null ? "" : "&bill=" + encode(number));
+    }
 
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
-    /** Opens a bill. It is always read again, so a bill is never printed from old lines. */
+    /** Opens a bill: shown at once as it was read ahead, and always read again, so a bill is never printed from old lines. */
     private void open(String supplierCode, String number) {
         int openedNow = ++opened;
         supplier = supplierCode;
@@ -256,11 +304,20 @@ class SupplierView extends VBox implements Screen {
         paying.clear();
         advanceAmount.clear();
         table.clearTicks();
-        String address = "/suppliers/screen?summary=0&supplier=" + encode(supplierCode) + (number == null ? "" : "&bill=" + encode(number));
-        session.run(() -> Json.child(session.request("GET", address, null).getObject(), "bill"), bill -> {
+        String query = query(supplierCode, number);
+        session.run(() -> Json.child(session.request("GET", "/suppliers/known-bill?" + query, null).getObject(), "bill"), bill -> {
+            if (openedNow == opened && loading && bill != null) {
+                showBill(bill);
+            }
+        }, problem -> LOG.log(Level.FINE, "Not read ahead", problem));
+        session.run(() -> Json.child(session.request("GET", "/suppliers/screen?summary=0&" + query, null).getObject(), "bill"), bill -> {
             if (openedNow == opened) {
                 loading = false;
-                showBill(bill);
+                if (bill.equals(shown)) {
+                    showButtons(); // nothing changed: ticks and typed numbers stay
+                } else {
+                    showBill(bill);
+                }
                 if (printWhenLoaded) {
                     print();
                 }
@@ -276,6 +333,7 @@ class SupplierView extends VBox implements Screen {
 
     /** Shows the lines with the supplier's advance, loan, phone number and photo. */
     private void showBill(JsonObject bill) {
+        shown = bill;
         JsonObject profile = Json.child(bill, "profile");
         lines = Json.objects(bill, "details");
         loan = Json.number(bill, "loan");
@@ -295,13 +353,18 @@ class SupplierView extends VBox implements Screen {
         table.show(lines);
         Ui.setShown(details, !lines.isEmpty());
         Ui.setShown(payRow, !lines.isEmpty());
-        preview.setDisable(lines.isEmpty());
         SupplierBill bill = bill(0);
         items.show(bill.getItemTotals());
         showTotalsRow(bill);
         billTotal.setText("Rs. " + Ui.money(bill.getSupplierTotal()));
+        showButtons();
+    }
+
+    private void showButtons() {
+        preview.setDisable(lines.isEmpty() || loading);
         print.setDisable(lines.isEmpty());
-        print.setText(Texts.tr(!isOpen ? "පළමුව බිලක් තෝරන්න" : loading ? "පූරණය වෙමින්..." : billNo == null ? "F4 බිල අවසන් කර මුද්‍රණය" : "F4 පිටපතක් මුද්‍රණය"));
+        boolean waits = loading && (lines.isEmpty() || printWhenLoaded);
+        print.setText(Texts.tr(supplier == null ? "පළමුව බිලක් තෝරන්න" : waits ? "පූරණය වෙමින්..." : billNo == null ? "F4 බිල අවසන් කර මුද්‍රණය" : "F4 පිටපතක් මුද්‍රණය"));
     }
 
     private void showTotalsRow(SupplierBill bill) {
@@ -372,7 +435,7 @@ class SupplierView extends VBox implements Screen {
     }
 
     private void showPreview() {
-        if (!lines.isEmpty() && new BillPreview(Ui.windowOf(this), layOut(bill(Json.number(paying.getText())), billNo), KeyCode.F4).showAndAsk()) {
+        if (!lines.isEmpty() && !loading && new BillPreview(Ui.windowOf(this), layOut(bill(Json.number(paying.getText())), billNo), KeyCode.F4).showAndAsk()) {
             print();
         }
     }
@@ -412,7 +475,8 @@ class SupplierView extends VBox implements Screen {
 
     private void print(double paid) {
         if (loading) {
-            printWhenLoaded = true; // printed as soon as the bill is here
+            printWhenLoaded = true; // printed as soon as the server has confirmed the lines
+            showButtons();
             return;
         }
         if (lines.isEmpty() || printing) {
@@ -442,6 +506,7 @@ class SupplierView extends VBox implements Screen {
             sendToPrinter(bill, Json.text(answer, "new_bill_no"));
             sendSms(request, number, Json.text(answer, "print_token"));
             summaryVersion = "";
+            readAhead.remove(query(supplier, null)); // this supplier may get new lines
             close();
             refreshLists();
         }, problem -> {
