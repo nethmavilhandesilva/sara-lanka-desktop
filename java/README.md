@@ -24,7 +24,8 @@ database; printed bills are only there. The program reaches MySQL through the sa
 Installers are made with `packaging/package.sh`, on the system they are for. `jpackage` came after Java 11, so that command
 is taken from a JDK 17 (`JPACKAGE_JDK`); the program itself is packed with a Java 11 runtime, which Windows 7 needs.
 On GitHub, a push to the branch `java` builds all installers, installs and checks them (`--self-check`), and publishes them as
-a release `v2.0.<number>`. The installed programs look for a new release every two hours and install it when they are closed.
+a release `v2.0.<number>`. The installed programs look for a new release on Mondays (or on the next day they are used)
+and install it when they are closed; "Look for a new version" in the Program menu does it at once.
 
 ## Two cashiers
 
