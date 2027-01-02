@@ -39,9 +39,13 @@ public final class Ui {
 
     /** Fonts with Sinhala letters: Windows, Mac, others. */
     private static final List<String> SINHALA_FONTS = List.of("Iskoola Pota", "Nirmala UI", "Sinhala Sangam MN", "Sinhala MN", "Noto Sans Sinhala");
-    private static final String BOLD_FONT = "Noto Sans Sinhala";
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Colombo"));
     private static final String DIGITS = "\\d*\\.?\\d*";
+
+    /** Loaded once, and only when it is needed. Java does not add it to the list of the installed fonts. */
+    private static final class BoldFont {
+        private static final String FAMILY = Font.loadFont(Shop.class.getResourceAsStream("NotoSansSinhala-Bold.ttf"), 14).getFamily();
+    }
 
     private Ui() {
     }
@@ -55,13 +59,7 @@ public final class Ui {
     /** The font for the screens. The Sinhala font of the Mac has no bold letters, so there the program brings its own one. */
     public static String screenFont() {
         String family = fontFamily();
-        if (!family.startsWith("Sinhala")) {
-            return family;
-        }
-        if (!Font.getFamilies().contains(BOLD_FONT)) {
-            Font.loadFont(Shop.class.getResourceAsStream("NotoSansSinhala-Bold.ttf"), 14);
-        }
-        return Font.getFamilies().contains(BOLD_FONT) ? BOLD_FONT : family;
+        return family.startsWith("Sinhala") ? BoldFont.FAMILY : family;
     }
 
     /** For example 1,234.50 */
