@@ -37,3 +37,6 @@ The look (`style.css`, `BrandPane`, `SideMenu`) follows the website: the same co
 names at the top of `style.css`, so a colour is changed at one place. Printed bills do not use these colours.
 
 The pictures `icon-*.png` were made from Noto Color Emoji (SIL Open Font License 1.1) and Material Icons (Apache License 2.0).
+
+`NotoSansSinhala-Bold.ttf` (SIL Open Font License 1.1) is used for the screens on a Mac, because the Sinhala font of macOS has no bold letters.
+Printed papers keep the font of the computer.
