@@ -4,6 +4,7 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
@@ -84,7 +85,7 @@ public class DesktopApp extends Application {
         window.setMaximized(true);
         openData();
         window.show();
-        updater.start();
+        updater.start(() -> Platform.runLater(this::updateAtLogin));
     }
 
     private boolean isOnlyCopy() throws IOException {
@@ -162,6 +163,7 @@ public class DesktopApp extends Application {
         session.logOut();
         LoginView login = new LoginView(session, settings, this::showMain, this::showRegister);
         show(login);
+        updateAtLogin();
         Platform.runLater(login::start);
     }
 
@@ -244,14 +246,19 @@ public class DesktopApp extends Application {
 
     // ------------------------------------------------------------------ new versions
 
+    /** From the menu: looks, downloads and starts the new version, without more questions. */
     private void update() {
-        if (updater.getState() == Updater.State.READY) {
-            askToRestart();
-            return;
-        }
+        Alert wait = Ui.waiting(window, Texts.tr("නව අනුවාදයක් සොයමින් සහ බාගත කරමින්... වැඩසටහන ස්වයංක්‍රීයව නැවත ආරම්භ වේ.")
+            + "\n" + Texts.tr("මුද්‍රණය නොකළ බිල්පත් එලෙසම පවතී."));
+        wait.show();
         updater.checkNow(() -> Platform.runLater(() -> {
+            boolean isWaiting = wait.isShowing();
+            wait.close();
+            if (!isWaiting) {
+                return; // the user went on working: a downloaded version is installed when the program is closed
+            }
             if (updater.getState() == Updater.State.READY) {
-                askToRestart();
+                restart();
             } else if (updater.getState() == Updater.State.FAILED) {
                 Ui.message(window, Texts.tr("නව අනුවාදය බාගත කළ නොහැකි විය.") + "\n" + updater.getProblem());
             } else {
@@ -260,12 +267,16 @@ public class DesktopApp extends Application {
         }));
     }
 
-    private void askToRestart() {
-        if (Ui.confirm(window, Texts.tr("නව අනුවාදය සූදානම්. දැන් නැවත ආරම්භ කරන්නද?") + " (" + updater.getNewVersion() + ")\n\n"
-            + Texts.tr("වැඩසටහන වසන විට එය ස්ථාපනය වේ. මුද්‍රණය නොකළ බිල්පත් එලෙසම පවතී."))) {
-            opensAgain = true;
-            Platform.exit();
+    /** At the login page nobody is working, so a downloaded version is installed at once. */
+    private void updateAtLogin() {
+        if (updater.getState() == Updater.State.READY && scene.getRoot() instanceof LoginView) {
+            restart();
         }
+    }
+
+    private void restart() {
+        opensAgain = true;
+        Platform.exit();
     }
 
     private void closeMainView() {

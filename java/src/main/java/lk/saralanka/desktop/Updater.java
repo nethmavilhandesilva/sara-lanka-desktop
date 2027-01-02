@@ -16,7 +16,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -28,8 +32,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Looks for a new version on GitHub, downloads it in the background and installs it when the program is closed, so a
- * cashier is never interrupted. Works only in the installed program, which knows its own folder.
+ * Looks for a new version on GitHub every Monday, or on the next day the program is used, downloads it in the background and
+ * installs it when the program is closed, so a cashier is never interrupted. The menu looks at any time. Works only in the
+ * installed program, which knows its own folder.
  */
 public class Updater {
 
@@ -39,7 +44,8 @@ public class Updater {
     private static final Logger LOG = Logger.getLogger(Updater.class.getName());
     private static final String RELEASES = "https://api.github.com/repos/nethmavilhandesilva/sara-lanka-desktop/releases?per_page=100";
     private static final int FIRST_CHECK_SECONDS = 20;
-    private static final int CHECK_EVERY_SECONDS = 2 * 3600;
+    private static final int CHECK_EVERY_SECONDS = 3600;
+    private static final String LAST_CHECK = "last-check.txt";
     private static final int VERSION_PARTS = 3;
 
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build();
@@ -89,10 +95,40 @@ public class Updater {
         return problem;
     }
 
-    public void start() {
+    /** @param whenReady runs on a background thread when a new version was found and downloaded */
+    public void start(Runnable whenReady) {
         if (program != null) {
-            timer.scheduleWithFixedDelay(this::check, FIRST_CHECK_SECONDS, CHECK_EVERY_SECONDS, TimeUnit.SECONDS);
+            timer.scheduleWithFixedDelay(() -> checkOnMonday(whenReady), FIRST_CHECK_SECONDS, CHECK_EVERY_SECONDS, TimeUnit.SECONDS);
         }
+    }
+
+    private void checkOnMonday(Runnable whenReady) {
+        if (state != State.READY && isDue(lastCheck(), LocalDate.now())) {
+            check();
+            if (state == State.READY) {
+                whenReady.run();
+            }
+        }
+    }
+
+    /** True on Mondays, and on the other days when nobody has looked since Monday. */
+    static boolean isDue(LocalDate lastCheck, LocalDate today) {
+        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return today.equals(monday) || lastCheck.isBefore(monday) || lastCheck.isAfter(today);
+    }
+
+    /** The day on which this was the newest version. */
+    private LocalDate lastCheck() {
+        try {
+            return LocalDate.parse(Files.readString(folder.resolve(LAST_CHECK)));
+        } catch (IOException | DateTimeParseException e) {
+            return LocalDate.MIN; // never
+        }
+    }
+
+    private void saveLastCheck() throws IOException {
+        Files.createDirectories(folder);
+        Files.writeString(folder.resolve(LAST_CHECK), LocalDate.now().toString());
     }
 
     /** Looks now and then calls the action, on a background thread. */
@@ -115,6 +151,7 @@ public class Updater {
             String found = release == null ? "" : versionOf(release);
             if (!isNewer(found, version)) {
                 state = State.IDLE;
+                saveLastCheck();
                 return;
             }
             JsonObject file = Json.objects(release, "assets").stream().filter(asset -> fileName().equals(Json.text(asset, "name"))).findFirst()

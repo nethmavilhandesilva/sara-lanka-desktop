@@ -14,6 +14,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import lk.saralanka.desktop.data.ApiRequest;
@@ -159,6 +160,7 @@ public class SelfCheck extends Application {
             }
             return null;
         });
+        checkMenu(main, picture);
         AtomicInteger number = new AtomicInteger();
         for (int i = 0; i < actions.size(); i++) {
             if (!names.get(i).isEmpty()) {
@@ -171,6 +173,29 @@ public class SelfCheck extends Application {
             }
         }
         done.add(picture + ": " + number.get());
+    }
+
+    /** The opened main menu must be readable: bold black letters on white. */
+    private void checkMenu(MainView main, String picture) throws Exception {
+        MenuButton menu = onScreen(() -> {
+            MenuButton button = main.lookupAll(".menu-button").stream().filter(node -> node.getStyleClass().contains("bar-button")).map(MenuButton.class::cast)
+                .findFirst().orElseThrow();
+            button.show();
+            return button;
+        });
+        Thread.sleep(SCREEN_MILLIS);
+        onScreen(() -> {
+            Parent list = menu.getItems().get(0).getParentPopup().getScene().getRoot();
+            for (Node node : list.lookupAll(".label")) {
+                Labeled label = (Labeled) node;
+                if (!label.getText().isEmpty() && !(isBold(label.getFont()) && (Color.BLACK.equals(label.getTextFill()) || label.getParent().isFocused()))) {
+                    problems.add(picture + ": menu not readable: " + label.getText() + " " + label.getTextFill() + " " + label.getFont());
+                }
+            }
+            save(list.getScene(), picture + "-menu");
+            menu.hide();
+            return null;
+        });
     }
 
     /** No button or field may be outside the window, all letters must be bold, and in Sinhala no button or title may be only in English. */
@@ -259,7 +284,11 @@ public class SelfCheck extends Application {
     }
 
     private Path save(String name) throws IOException {
-        WritableImage shot = stage.getScene().snapshot(null);
+        return save(stage.getScene(), name);
+    }
+
+    private Path save(Scene scene, String name) throws IOException {
+        WritableImage shot = scene.snapshot(null);
         PixelReader pixels = shot.getPixelReader();
         BufferedImage image = new BufferedImage((int) shot.getWidth(), (int) shot.getHeight(), BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < image.getHeight(); y++) {
