@@ -55,7 +55,8 @@ public class SelfCheck extends Application {
     private static final int NORMAL_WIDTH = 1366;
     private static final int SMALL_WIDTH = 1024;
     private static final int LINES = 40;
-    private static final int SCREEN_MILLIS = 900;
+    /** How long a screen gets to read its records. The quick check before a small update sets it lower. */
+    private static final int SCREEN_MILLIS = Integer.getInteger("check.millis", 900);
     private static final String CODE = "ABCD-EFGH-JKMN";
     private static final List<String> STRIPS = List.of("action-strip", "bill-form", "card", "panel-body", "top-bar", "bottom-bar", "info-row", "bill-list", "side-menu", "table-cell");
     private static final List<String> CONTROLS = List.of(".button", ".text-input", ".combo-box", ".label");

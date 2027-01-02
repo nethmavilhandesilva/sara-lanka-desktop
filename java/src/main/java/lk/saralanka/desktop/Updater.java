@@ -42,6 +42,9 @@ public class Updater {
     public enum State { IDLE, CHECKING, DOWNLOADING, READY, FAILED }
 
     private static final Logger LOG = Logger.getLogger(Updater.class.getName());
+    /** The list of releases as a file, written by the build on GitHub. */
+    private static final String RELEASE_LIST = "https://github.com/nethmavilhandesilva/sara-lanka-desktop/releases/download/java-updates/releases.json";
+    /** The same list from GitHub itself, which refuses it when many computers with one internet address ask. */
     private static final String RELEASES = "https://api.github.com/repos/nethmavilhandesilva/sara-lanka-desktop/releases?per_page=100";
     private static final int FIRST_CHECK_SECONDS = 20;
     private static final int CHECK_EVERY_SECONDS = 3600;
@@ -161,7 +164,7 @@ public class Updater {
         }
         state = State.CHECKING;
         try {
-            JsonObject release = newest(getJson(RELEASES));
+            JsonObject release = newest(getReleases());
             String found = release == null ? "" : versionOf(release);
             if (!isNewer(found, version)) {
                 state = State.IDLE;
@@ -235,6 +238,15 @@ public class Updater {
             }
         }
         return false;
+    }
+
+    private JsonElement getReleases() throws IOException {
+        try {
+            return getJson(RELEASE_LIST);
+        } catch (IOException e) {
+            LOG.log(Level.INFO, "No list of releases: {0}", e.getMessage());
+            return getJson(RELEASES);
+        }
     }
 
     private JsonElement getJson(String address) throws IOException {
