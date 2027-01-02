@@ -109,7 +109,7 @@ public class DesktopApp extends Application {
     }
 
     static void style(Parent page) {
-        page.setStyle("-fx-font-family: '" + Ui.fontFamily() + "';");
+        page.setStyle("-fx-font-family: '" + Ui.screenFont() + "';");
     }
 
     private void show(Parent page) {

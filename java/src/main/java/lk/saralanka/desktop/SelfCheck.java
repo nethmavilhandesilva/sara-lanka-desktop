@@ -216,7 +216,7 @@ public class SelfCheck extends Application {
     private void finish() {
         try {
             Files.writeString(folder.resolve("result.txt"), (problems.isEmpty() ? "PASSED" : "FAILED " + problems) + "\njava " + System.getProperty("java.version") + " "
-                + System.getProperty("os.arch") + ", javafx " + System.getProperty("javafx.version") + ", " + System.getProperty("os.name") + "\nfont: " + Ui.fontFamily()
+                + System.getProperty("os.arch") + ", javafx " + System.getProperty("javafx.version") + ", " + System.getProperty("os.name") + "\nfont: " + Ui.fontFamily() + ", screens: " + Ui.screenFont()
                 + "\n" + String.join(", ", done) + "\n");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
