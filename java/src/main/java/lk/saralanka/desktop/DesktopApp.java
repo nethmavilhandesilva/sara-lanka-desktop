@@ -70,10 +70,12 @@ public class DesktopApp extends Application {
         settings = new Settings(Settings.defaultFolder());
         updater = new Updater(settings.getFolder());
         if (!isOnlyCopy()) {
+            updater.started(); // the version is good, only not needed
             Platform.exit();
             return;
         }
         writeLogTo(settings.getFolder());
+        LOG.log(Level.INFO, "Version {0} is running", updater.getVersion());
         OldProgram.takeOver(settings, Settings.oldFolder());
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> LOG.log(Level.SEVERE, "Unexpected problem", error));
         Texts.setEnglish("en".equals(settings.get(Settings.LANGUAGE, "si")));
@@ -85,6 +87,7 @@ public class DesktopApp extends Application {
         window.setMaximized(true);
         openData();
         window.show();
+        updater.started();
         updater.start(() -> Platform.runLater(this::updateAtLogin));
     }
 

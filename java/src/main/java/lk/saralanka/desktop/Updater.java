@@ -45,6 +45,8 @@ public class Updater {
     private static final String RELEASES = "https://api.github.com/repos/nethmavilhandesilva/sara-lanka-desktop/releases?per_page=100";
     private static final int FIRST_CHECK_SECONDS = 20;
     private static final int CHECK_EVERY_SECONDS = 3600;
+    /** The program's own jar, for programs with the same Java parts and libraries. */
+    private static final String SMALL_FILE = "Sara-Lanka-Java-App-" + ownProperty("base", "0") + ".jar";
     private static final String LAST_CHECK = "last-check.txt";
     private static final int VERSION_PARTS = 3;
 
@@ -61,21 +63,28 @@ public class Updater {
     private volatile State state = State.IDLE;
     private volatile String newVersion = "";
     private volatile String problem = "";
+    private final SmallUpdates smallUpdates;
+    /** The whole program; null for a small update. */
     private Path installer;
 
     /** @param dataFolder the download is kept in it */
     public Updater(Path dataFolder) {
         folder = dataFolder.resolve("update");
+        smallUpdates = new SmallUpdates(dataFolder);
     }
 
-    private static String ownVersion() {
+    static String ownVersion() {
+        return ownProperty("version", "0.0.0");
+    }
+
+    private static String ownProperty(String name, String otherwise) {
         Properties properties = new Properties();
         try (InputStream file = Updater.class.getResourceAsStream("version.properties")) {
             properties.load(file);
         } catch (IOException e) {
             LOG.log(Level.WARNING, "No version", e);
         }
-        return properties.getProperty("version", "0.0.0");
+        return properties.getProperty(name, otherwise);
     }
 
     public String getVersion() {
@@ -93,6 +102,11 @@ public class Updater {
     /** Why the last check failed. */
     public String getProblem() {
         return problem;
+    }
+
+    /** The program has started and shows its window: a small update is good. */
+    public void started() throws IOException {
+        smallUpdates.started(version);
     }
 
     /** @param whenReady runs on a background thread when a new version was found and downloaded */
@@ -154,11 +168,22 @@ public class Updater {
                 saveLastCheck();
                 return;
             }
-            JsonObject file = Json.objects(release, "assets").stream().filter(asset -> fileName().equals(Json.text(asset, "name"))).findFirst()
-                .orElseThrow(() -> new IOException(fileName() + " is missing in version " + found));
+            if (smallUpdates.isBroken(found)) {
+                throw new IOException(Texts.tr("මෙම අනුවාදය මෙම පරිගණකයේ ආරම්භ නොවීය:") + " " + found);
+            }
+            JsonObject small = file(release, SMALL_FILE);
+            JsonObject file = small != null ? small : file(release, fileName());
+            if (file == null) {
+                throw new IOException(fileName() + " is missing in version " + found);
+            }
             newVersion = found;
             state = State.DOWNLOADING;
-            installer = download(Json.text(file, "browser_download_url"), Json.textOrEmpty(file, "digest"));
+            byte[] data = download(Json.text(file, "browser_download_url"), Json.textOrEmpty(file, "digest"));
+            if (small != null) {
+                smallUpdates.save(found, data);
+            } else {
+                installer = Files.write(folder.resolve(fileName()), data);
+            }
             state = State.READY;
             LOG.log(Level.INFO, "Version {0} is downloaded", found);
         } catch (IOException | RuntimeException e) {
@@ -168,7 +193,11 @@ public class Updater {
         }
     }
 
-    /** The file of the release for this computer. */
+    private static JsonObject file(JsonObject release, String name) {
+        return Json.objects(release, "assets").stream().filter(asset -> name.equals(Json.text(asset, "name"))).findFirst().orElse(null);
+    }
+
+    /** The file of the release with the whole program for this computer. */
     static String fileName() {
         String system = System.getProperty("os.name");
         boolean isArm = "aarch64".equals(System.getProperty("os.arch"));
@@ -231,13 +260,13 @@ public class Updater {
     }
 
     /** @param digest "sha256:..." as GitHub counted it; a damaged or exchanged file is not installed */
-    private Path download(String address, String digest) throws IOException {
+    private byte[] download(String address, String digest) throws IOException {
         byte[] data = get(address);
         if (!digest.equals("sha256:" + sha256(data))) {
             throw new IOException("The download is damaged.");
         }
         Files.createDirectories(folder);
-        return Files.write(folder.resolve(fileName()), data);
+        return data;
     }
 
     private static String sha256(byte[] data) {
@@ -251,7 +280,8 @@ public class Updater {
     // ------------------------------------------------------------------ installation
 
     /**
-     * Starts the installation of a downloaded version. It waits until this program has ended.
+     * Starts the installation of a downloaded version. It waits until this program has ended. A small update needs no
+     * installation: the next start uses it.
      *
      * @param opensAgain true to start the new version afterwards
      */
@@ -261,6 +291,12 @@ public class Updater {
         }
         String id = String.valueOf(ProcessHandle.current().pid());
         try {
+            if (installer == null) {
+                if (opensAgain) {
+                    Restart.afterExit();
+                }
+                return;
+            }
             ProcessBuilder script = System.getProperty("os.name").startsWith("Windows") ? windowsScript(id, opensAgain) : macScript(id, opensAgain);
             script.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(folder.resolve("update.log").toFile())).start();
         } catch (IOException e) {
